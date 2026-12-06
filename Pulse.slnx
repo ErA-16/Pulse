@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Pulse/Pulse.csproj" />
+  <Project Path="Pulse.Tests/Pulse.Tests.csproj" />
+</Solution>

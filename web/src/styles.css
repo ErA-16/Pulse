@@ -1,0 +1,308 @@
+@import '@fontsource-variable/fraunces/index.css';
+@import '@fontsource-variable/inter/index.css';
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+
+  --color-ink: #17150f;
+  --color-charcoal: #241f1a;
+  --color-cream: #f7f2e9;
+  --color-sand: #efe6d8;
+  --color-paper: #fffcf7;
+  --color-ember: #e4572e;
+  --color-ember-deep: #c8451f;
+  --color-amber: #e9a23b;
+  --color-forest: #2e4a3b;
+  --color-sage: #6c7a5b;
+  --color-clay: #c98a6b;
+  --color-hairline: #e3d8c8;
+  --color-muted: #685f55;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-cream text-ink font-sans antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
+  }
+
+  a {
+    @apply underline-offset-4;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ember;
+  }
+
+  ::selection {
+    background: #e4572e;
+    color: #fffcf7;
+  }
+}
+
+@layer components {
+  .page-shell {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .surface {
+    @apply rounded-3xl border border-hairline bg-paper shadow-[0_18px_60px_-38px_rgba(23,21,15,0.45)];
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-bold tracking-[0.22em] text-ember-deep uppercase;
+  }
+
+  .display-title {
+    @apply font-display font-semibold tracking-[-0.055em] text-balance;
+  }
+
+  .section-title {
+    @apply font-display text-4xl font-semibold tracking-[-0.04em] sm:text-5xl;
+  }
+
+  .button-primary {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-ember px-6 py-3 text-sm font-bold text-paper shadow-[0_14px_30px_-16px_rgba(228,87,46,0.9)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-ember-deep disabled:pointer-events-none disabled:opacity-60;
+  }
+
+  .button-secondary {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-hairline bg-paper px-6 py-3 text-sm font-bold text-ink transition-all duration-200 hover:border-ink hover:bg-sand disabled:pointer-events-none disabled:opacity-60;
+  }
+
+  .button-light {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-paper px-6 py-3 text-sm font-bold text-ink transition-all duration-200 hover:-translate-y-0.5 hover:bg-sand disabled:pointer-events-none disabled:opacity-60;
+  }
+
+  .button-ghost {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-paper/25 px-6 py-3 text-sm font-bold text-paper transition-all duration-200 hover:border-paper/60 hover:bg-paper/10 disabled:pointer-events-none disabled:opacity-60;
+  }
+
+  .field {
+    @apply w-full rounded-2xl border border-hairline bg-paper px-4 py-3 text-sm text-ink placeholder:text-muted/70 focus:border-ember focus:ring-4 focus:ring-ember/10 focus:outline-none;
+  }
+
+  .label {
+    @apply mb-2 block text-xs font-bold tracking-[0.08em] text-muted uppercase;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-2 rounded-full border border-hairline bg-paper px-3 py-1.5 text-xs font-bold text-ink;
+  }
+
+  .image-box {
+    @apply relative isolate flex h-full min-h-64 w-full flex-col items-center justify-center overflow-hidden rounded-[28px] border border-hairline bg-sand text-center;
+  }
+
+  .image-box::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background-image: linear-gradient(to right, rgba(23, 21, 15, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(23, 21, 15, 0.055) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: linear-gradient(to bottom, black, transparent 85%);
+  }
+
+  .image-box::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(circle at 75% 20%, rgba(228, 87, 46, 0.16), transparent 38%),
+      radial-gradient(circle at 15% 85%, rgba(46, 74, 59, 0.13), transparent 42%);
+  }
+
+  .image-box__media {
+    @apply absolute inset-0 size-full object-cover;
+  }
+
+  .image-box__scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(23, 21, 15, 0.88), rgba(23, 21, 15, 0.18) 55%, transparent);
+  }
+
+  .image-box__caption {
+    @apply absolute inset-x-0 bottom-0 z-10 p-5;
+  }
+
+  .image-box__icon {
+    @apply mb-4 flex size-12 items-center justify-center rounded-full border border-ink/10 bg-paper/70 text-ember;
+  }
+
+  .image-box__label {
+    @apply max-w-sm font-display text-lg font-semibold text-ink;
+  }
+
+  .image-box__hint {
+    @apply mt-2 max-w-xs text-xs leading-relaxed text-muted;
+  }
+
+  .image-box__ratio {
+    @apply absolute right-4 bottom-4 rounded-full border border-ink/10 bg-paper/80 px-3 py-1 text-[10px] font-bold tracking-[0.14em] text-muted uppercase;
+  }
+
+  .float-card {
+    @apply rounded-3xl border border-hairline bg-paper/95 p-4 shadow-[0_30px_80px_-40px_rgba(23,21,15,0.6)] backdrop-blur;
+  }
+
+  .auth-shell {
+    @apply grid min-h-screen bg-cream lg:grid-cols-[0.95fr_1.05fr];
+  }
+
+  .auth-brand {
+    @apply relative hidden overflow-hidden bg-ink px-10 py-12 text-paper lg:flex lg:flex-col lg:justify-between;
+  }
+
+  .auth-form {
+    @apply flex min-h-screen items-center justify-center px-4 py-12 sm:px-6 lg:px-10;
+  }
+
+  .route-dash {
+    stroke-dasharray: 7 11;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px rgb(228 87 46 / 45%));
+    animation: route-flow 7s linear infinite, route-pulse 2.4s ease-in-out infinite;
+  }
+
+  .route-draw {
+    stroke-dasharray: 420;
+    stroke-dashoffset: 420;
+    animation: route-draw 2.4s ease-out forwards;
+  }
+
+  .route-marker {
+    filter: drop-shadow(0 4px 8px rgb(228 87 46 / 35%));
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: marker-pulse 2.4s ease-in-out infinite;
+  }
+
+  .float-slow {
+    animation: float-slow 6s ease-in-out infinite;
+  }
+
+  .auth-map-panel {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .auth-map-panel::before {
+    content: '';
+    position: absolute;
+    top: -5rem;
+    right: -4rem;
+    width: 14rem;
+    height: 14rem;
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgb(228 87 46 / 14%), transparent 65%);
+    pointer-events: none;
+    animation: auth-map-glow 6s ease-in-out infinite;
+  }
+
+  .auth-map-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: auth-map-ring 3.6s ease-in-out infinite;
+  }
+}
+
+@keyframes route-flow {
+  to {
+    stroke-dashoffset: -180;
+  }
+}
+
+@keyframes route-pulse {
+  0%, 100% {
+    opacity: 0.65;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes marker-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes auth-map-glow {
+  0%, 100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@keyframes auth-map-ring {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.96);
+  }
+
+  50% {
+    opacity: 0.75;
+    transform: scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-dash,
+  .route-marker,
+  .auth-map-panel::before,
+  .auth-map-ring {
+    animation: none;
+  }
+}
+
+@keyframes route-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .route-marker {
+    display: none;
+  }
+}
