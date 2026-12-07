@@ -447,7 +447,7 @@ test('F18 browser shows a retry panel when order list fails', async ({ page }) =
       contentType: 'application/json',
       body: JSON.stringify({
         code: 'REQUEST_FAILED',
-        message: 'The server could not complete the request.',
+        message: 'We could not complete that. Please try again.',
       }),
     })
   })

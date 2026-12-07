@@ -25,12 +25,12 @@ public sealed class OrdersController(
 
         if (string.IsNullOrEmpty(key))
         {
-            throw new BadRequestException("MISSING_IDEMPOTENCY_KEY", "The Idempotency-Key header is required.");
+            throw new BadRequestException("MISSING_IDEMPOTENCY_KEY", "We could not complete that. Refresh the page and try again.");
         }
 
         if (key.Length > 128)
         {
-            throw new BadRequestException("IDEMPOTENCY_KEY_TOO_LONG", "The Idempotency-Key header must be 128 characters or fewer.");
+            throw new BadRequestException("IDEMPOTENCY_KEY_TOO_LONG", "We could not complete that. Refresh the page and try again.");
         }
 
         var (order, created) = await orders.CreateAsync(user.HospitalId, user.UserName, key, request, cancellationToken);

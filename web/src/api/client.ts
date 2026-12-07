@@ -8,7 +8,7 @@ export class ApiError extends Error {
   readonly details: unknown
 
   constructor(status: number, body: ApiErrorBody) {
-    super(body.message || 'The request could not be completed.')
+    super(body.message || 'That did not work. Please try again.')
     this.name = 'ApiError'
     this.status = status
     this.code = body.code || 'REQUEST_FAILED'
@@ -77,18 +77,18 @@ export function errorMessage(error: unknown): string {
   }
 
   if (error instanceof Error && error.message === 'NETWORK_UNAVAILABLE') {
-    return 'We could not reach the Pulse server. Check that the API is running and try again.'
+    return 'We could not connect. Check your internet connection and try again.'
   }
 
   if (error instanceof Error && error.message === 'REQUEST_TIMEOUT') {
-    return 'The Pulse server took too long to respond. Try again.'
+    return 'Pulse is taking too long to respond. Please try again.'
   }
 
   if (error instanceof Error && error.message === 'SIGN_IN_EXPIRED') {
     return 'Your session ended. Sign in again.'
   }
 
-  return 'Something went wrong. Please try again.'
+  return 'We could not complete that. Please try again.'
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}, timeoutMs = 15000): Promise<T> {
@@ -122,7 +122,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, timeou
   if (!response.ok) {
     let body: ApiErrorBody = {
       code: 'REQUEST_FAILED',
-      message: 'The request could not be completed.',
+      message: 'That did not work. Please try again.',
     }
 
     try {
@@ -137,9 +137,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, timeou
     } catch {
       body = {
         code: 'REQUEST_FAILED',
-        message: response.status >= 500
-          ? 'The server could not complete the request.'
-          : 'The request could not be completed.',
+        message: 'We could not complete that. Please try again.',
       }
     }
 

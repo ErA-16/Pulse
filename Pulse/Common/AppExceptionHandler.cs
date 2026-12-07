@@ -11,10 +11,10 @@ public sealed class AppExceptionHandler(ILogger<AppExceptionHandler> logger) : I
         {
             ApiException e => (e.StatusCode, new ApiError(e.Code, e.Message)),
             BadHttpRequestException e when e.StatusCode == StatusCodes.Status413PayloadTooLarge
-                => (e.StatusCode, new ApiError("REQUEST_BODY_TOO_LARGE", "The request body is too large.")),
+                => (e.StatusCode, new ApiError("REQUEST_BODY_TOO_LARGE", "That was too large to send. Please reduce the size and try again.")),
             BadHttpRequestException e
-                => (e.StatusCode, new ApiError("INVALID_REQUEST", "The request could not be read.")),
-            _ => (StatusCodes.Status500InternalServerError, new ApiError("INTERNAL_ERROR", "Something went wrong on our side."))
+                => (e.StatusCode, new ApiError("INVALID_REQUEST", "We could not read that. Please check the details and try again.")),
+            _ => (StatusCodes.Status500InternalServerError, new ApiError("INTERNAL_ERROR", "We could not complete that. Please try again."))
         };
 
         if (exception is ApiException or BadHttpRequestException)

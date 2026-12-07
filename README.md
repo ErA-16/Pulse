@@ -1,0 +1,176 @@
+<div align="center">
+
+<img src="keycloak-theme/pulse/login/resources/img/pulse-mark.svg" width="72" alt="Pulse mark" />
+
+# Pulse
+
+**Samples in motion. Decisions in confidence.**
+
+A hospital-first dispatch system for time-critical blood and lab samples in Lagos.
+
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=0B0B0B)](https://react.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
+[![Keycloak](https://img.shields.io/badge/Keycloak-26-4D4D4D?style=for-the-badge&logo=keycloak&logoColor=white)](https://www.keycloak.org/)
+[![Kafka](https://img.shields.io/badge/Kafka-events-231F20?style=for-the-badge&logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
+![Status](https://img.shields.io/badge/status-tested%20%C2%B7%20deploy--ready-2E7D5B?style=for-the-badge)
+
+<img src="web/public/images/handover-moment.jpg" width="100%" alt="A sealed sample box being handed over" />
+
+</div>
+
+---
+
+## 🩺 Why Pulse
+
+A medical sample is not a parcel. It has a deadline, a temperature range, and a chain of custody. If the record is incomplete, the delivery is not really finished.
+
+Pulse is built around that idea. A hospital creates an order, a rider accepts it, the sample moves, its temperature is recorded, and the receiving site makes a decision. The design assumes Lagos traffic, weak networks, late readings, and retries that arrive twice.
+
+I did not want to build another CRUD app with a map on top. I wanted the parts that are hard to fake: one winner per offer, retries that do not duplicate an order, tenant isolation, and an audit trail that cannot be quietly edited.
+
+## ✨ What it does
+
+**1. Order with a deadline**  
+A hospital saves its site, chooses a pickup and drop-off, picks a priority, and sees the price and deadline before the order exists. Order creation requires an idempotency key, so a retry does not create a second order.
+
+**2. Dispatch without a race**  
+A background worker offers pending orders to available riders. An order has one open offer at a time, an offer expires, and the order moves on. Database constraints protect the rules that two requests could otherwise break at the same time.
+
+**3. A handover you can prove**  
+Riders move the order through pickup, transit, delivery, failure, or the cancellation return. The hospital sees the latest rider position, temperature readings, notifications, and a final record. Flagged samples are accepted or rejected by the receiving site, never by the system alone.
+
+## 🧭 How I built it
+
+I started with the backend because that was the part I could not fake.
+
+Authentication, tenant isolation, the order state machine, dispatch, retries, and audit all came before the screens. I built the API in vertical slices, and each slice ended with a proof: two riders accepting at once, the same request arriving twice, a rider jumping an illegal status, or Keycloak being unavailable during signup.
+
+The frontend came last. By then the API could already survive a bad day. The hospital app is the visible part, but the interesting work is underneath: conditional updates, unique constraints, transactional outbox rows, append-only audit, and rate limits.
+
+That is the journey this project records. Not a pitch deck. A series of decisions about what happens when two things are true at once, or when a process stops halfway.
+
+## 🧱 What is real today
+
+| Part | Status |
+| --- | --- |
+| Hospital web app | ✅ Working |
+| API, Keycloak auth, tenant isolation | ✅ Working |
+| Hospital site, quote, order, cancel | ✅ Working |
+| Dispatch and rider simulation | ✅ Working |
+| Map, tracking, temperature decisions | ✅ Working |
+| In-app notifications and optional email | ✅ Working |
+| Admin API and append-only audit | ✅ Working; no admin UI yet |
+| Kafka outbox publisher | ✅ Working; disabled by default |
+| Kafka consumers | 🟡 Next |
+| Rider app | ⛔ Not built; the rider side is simulated |
+| Testing | ✅ Broad automated coverage and manual end-to-end checks |
+| Production deployment | ✅ Deploy-ready and tested end to end; public URL coming soon |
+
+## 🗺️ Under the hood
+
+```mermaid
+flowchart LR
+    Web["Hospital web<br/>React"] --> API["Pulse API<br/>ASP.NET Core"]
+    API --> DB[("PostgreSQL<br/>Neon")]
+    API --> KC["Keycloak"]
+    API --> ORS["OpenRouteService"]
+    API -. optional .-> Mail["Resend"]
+    API --> Workers["Background workers<br/>Dispatch · notifications · demo"]
+    Workers --> DB
+    Workers -->|outbox publisher| Kafka[("Kafka")]
+    Rider["Rider app<br/>next"] -.-> API
+```
+
+PostgreSQL is the source of truth. A state change and its event are saved in one transaction, and the outbox publisher sends the event after Kafka confirms it. The workers currently run inside the API process; the next step is a separate worker process as the event pipeline grows.
+
+> Kafka is here for behaviour, not volume. The target load is small. The event pipeline exists to handle late data, replay, and failure without losing the order record.
+
+## 🛠️ Built with
+
+| Layer | Tools |
+| --- | --- |
+| API | .NET 10, ASP.NET Core, EF Core |
+| Data | PostgreSQL, Neon |
+| Identity | Keycloak, JWT bearer authentication |
+| Events | Confluent.Kafka, transactional outbox |
+| Web | React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL |
+| Tests | xUnit, Playwright |
+| Edge | Cloudflare Workers, Wrangler |
+
+## 🧠 What this project taught me
+
+- **The database is the last line of defence.** Application checks are not enough when two requests arrive together.
+- **Idempotency is a product feature.** A retry should return the same answer, not create a second order.
+- **Two users can always do the same thing at the same moment.** The design has to say who wins and how the loser is told.
+- **The failure path is where the real design lives.** A crash, timeout, or duplicate message teaches you more than the happy path.
+- **An authentication provider is better than building my own.** I used Keycloak instead of writing password handling, tokens, and sessions myself. It taught me the boundary: Keycloak owns identity, and Pulse owns roles, hospital access, and rules.
+- **Not everything should be cached.** Live order state, the winner of an offer, and the result of a retry must come from the source of truth. Stale data can make a wrong answer look safe.
+- **Error responses need a shape.** A consistent response with the right status code and a safe message makes the app easier to trust. Real details belong in logs, not on the screen.
+- **Background work is a flow, not one job.** Workers, the transactional outbox, retries, late events, and Kafka taught me how work can move without losing the order record.
+
+## 🚀 Run it locally
+
+<details>
+<summary>Local setup</summary>
+
+Pulse is not a one-command demo. You need the API, PostgreSQL, Keycloak, and the web app running together.
+
+### Prerequisites
+
+- .NET 10 SDK
+- Node.js 24
+- PostgreSQL (Neon or a local server)
+- Keycloak 26 with a `pulse` realm
+
+The realm needs the `pulse-api` and `pulse-admin` clients, the `hospital`, `rider`, and `admin` roles, and a `hospital_id` user attribute mapped into the token. Pulse stores no passwords; Keycloak owns identity.
+
+### API
+
+```bash
+dotnet user-secrets --project Pulse set "ConnectionStrings:DefaultConnection" "<your-postgres-connection>"
+dotnet user-secrets --project Pulse set "Keycloak:AdminClientSecret" "<your-keycloak-admin-secret>"
+dotnet ef database update --project Pulse
+dotnet run --project Pulse
+```
+
+### Web
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+The web app defaults to `http://localhost:5235` for the API. Set `VITE_API_BASE_URL` if your API runs elsewhere.
+
+### Checks
+
+```bash
+dotnet test Pulse.Tests/Pulse.Tests.csproj
+npm --prefix web run typecheck
+npm --prefix web run lint
+npm --prefix web run build
+cd web
+npx playwright test
+```
+
+The Playwright specs in `web/e2e` cover the main hospital, rider, dispatch, notification, and admin flows. I also ran the main flows by hand. They need a running API, Keycloak, and the local E2E settings file. That file stays out of Git.
+
+</details>
+
+## 📍 The next chapter
+
+- Build the rider app and replace the simulation worker.
+- Add Kafka consumers for the event pipeline.
+- Deploy the API, Keycloak, and Kafka to the free Oracle tier, with Neon and Cloudflare, then add the public URL here.
+- Explore a payments and settlement system for orders.
+- Onboard real hospitals and run the operational workflows with real data.
+
+## ✍️ A note from me
+
+Pulse is still growing. The backend taught me more than the screens ever could, and the parts I am proudest of are the ones nobody sees: the constraints, the retries, and the record that survives a failure.
+
+If you are building something similar, start with the state machine and the failure paths. The UI can wait.
+
+**— ErA-16**

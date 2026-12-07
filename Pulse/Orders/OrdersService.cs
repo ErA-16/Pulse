@@ -28,7 +28,7 @@ public sealed class OrdersService(
             || existing.Priority != priority
             || existing.SampleType != sampleType)
         {
-            throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different order.");
+            throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This order was already submitted with different details. Refresh the page and try again.");
         }
     }
 

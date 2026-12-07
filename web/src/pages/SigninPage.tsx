@@ -31,11 +31,11 @@ function signInErrorMessage(error: unknown): string {
     }
 
     if (error.code === 'NETWORK_UNAVAILABLE') {
-      return 'We could not reach the Pulse server. Check that the API is running and try again.'
+      return 'We could not connect. Check your internet connection and try again.'
     }
 
     if (error.code === 'REQUEST_TIMEOUT') {
-      return 'The Pulse server took too long to respond. Try again.'
+      return 'Sign-in is taking too long. Please try again.'
     }
 
     if (error.status >= 500) {

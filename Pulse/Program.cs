@@ -118,14 +118,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.ContentType = "application/json";
                 return context.Response.WriteAsJsonAsync(
-                    new ApiError("UNAUTHORIZED", "A valid sign-in token is required."));
+                    new ApiError("UNAUTHORIZED", "Please sign in to continue."));
             },
             OnForbidden = context =>
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 context.Response.ContentType = "application/json";
                 return context.Response.WriteAsJsonAsync(
-                    new ApiError("FORBIDDEN", "You do not have access to this resource."));
+                    new ApiError("FORBIDDEN", "You do not have access to this."));
             }
         };
     });
@@ -587,7 +587,7 @@ builder.Services.AddRateLimiter(options =>
         }
 
         await context.HttpContext.Response.WriteAsJsonAsync(
-            new ApiError("RATE_LIMITED", "Too many requests. Try again later."), cancellationToken);
+            new ApiError("RATE_LIMITED", "Too many attempts. Please try again later."), cancellationToken);
     };
 });
 

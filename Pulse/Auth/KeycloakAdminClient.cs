@@ -318,7 +318,7 @@ public sealed class KeycloakAdminClient
         if (!getResponse.IsSuccessStatusCode)
         {
             _logger.LogError("Reading realm roles for {UserId} failed with status {Status}.", userId, (int)getResponse.StatusCode);
-            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Keycloak is temporarily unavailable.");
+            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Account access is temporarily unavailable. Please try again shortly.");
         }
 
         using var rolesDocument = JsonDocument.Parse(await getResponse.Content.ReadAsStringAsync(cancellationToken));
@@ -341,7 +341,7 @@ public sealed class KeycloakAdminClient
         if (!response.IsSuccessStatusCode)
         {
             _logger.LogError("Assigning the {RoleName} role failed with status {Status}.", roleName, (int)response.StatusCode);
-            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Keycloak is temporarily unavailable.");
+            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Account access is temporarily unavailable. Please try again shortly.");
         }
     }
 
@@ -356,18 +356,18 @@ public sealed class KeycloakAdminClient
 
         if (getResponse.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new NotFoundException("KEYCLOAK_USER_NOT_FOUND", "The Keycloak user was not found.");
+            throw new NotFoundException("KEYCLOAK_USER_NOT_FOUND", "We could not find that account.");
         }
 
         if (!getResponse.IsSuccessStatusCode)
         {
             _logger.LogError("Reading Keycloak user {UserId} failed with status {Status}.", userId, (int)getResponse.StatusCode);
-            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Keycloak is temporarily unavailable.");
+            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Account access is temporarily unavailable. Please try again shortly.");
         }
 
         var userJson = await getResponse.Content.ReadAsStringAsync(cancellationToken);
         var userNode = JsonNode.Parse(userJson)
-            ?? throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Keycloak is temporarily unavailable.");
+            ?? throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Account access is temporarily unavailable. Please try again shortly.");
 
         userNode["enabled"] = enabled;
 
@@ -382,7 +382,7 @@ public sealed class KeycloakAdminClient
         if (!putResponse.IsSuccessStatusCode)
         {
             _logger.LogError("Updating Keycloak user {UserId} failed with status {Status}.", userId, (int)putResponse.StatusCode);
-            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Keycloak is temporarily unavailable.");
+            throw new ServiceUnavailableException("KEYCLOAK_UNAVAILABLE", "Account access is temporarily unavailable. Please try again shortly.");
         }
     }
 }

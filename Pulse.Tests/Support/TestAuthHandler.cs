@@ -63,13 +63,13 @@ public sealed class TestAuthHandler(
     {
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         Response.ContentType = "application/json";
-        await Response.WriteAsJsonAsync(new ApiError("UNAUTHORIZED", "A valid sign-in token is required."));
+        await Response.WriteAsJsonAsync(new ApiError("UNAUTHORIZED", "Please sign in to continue."));
     }
 
     protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
     {
         Response.StatusCode = StatusCodes.Status403Forbidden;
         Response.ContentType = "application/json";
-        await Response.WriteAsJsonAsync(new ApiError("FORBIDDEN", "You do not have access to this resource."));
+        await Response.WriteAsJsonAsync(new ApiError("FORBIDDEN", "You do not have access to this."));
     }
 }

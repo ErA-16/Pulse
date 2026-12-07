@@ -24,7 +24,7 @@ public sealed class RouteService(
 
         if (string.IsNullOrWhiteSpace(settings.ApiKey))
         {
-            throw new ServiceUnavailableException("ROUTE_NOT_CONFIGURED", "Road routing is not configured.");
+            throw new ServiceUnavailableException("ROUTE_NOT_CONFIGURED", "Road directions are unavailable right now. Showing a direct line instead.");
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "openrouteservice/v2/directions/driving-car/geojson");

@@ -155,7 +155,7 @@ function setTokens(response: AuthTokensResponse): void {
 
   if (!nextClaims) {
     clearTokens()
-    throw new AuthError(0, 'REQUEST_FAILED', 'The Pulse server returned an unexpected sign-in response.')
+    throw new AuthError(0, 'REQUEST_FAILED', 'We could not finish signing you in. Please try again.')
   }
 
   tokens = {
@@ -205,7 +205,7 @@ async function authFetch<T>(path: string, body: unknown, timeoutMs: number): Pro
       throw new AuthError(
         response.status,
         parsed.code ?? 'REQUEST_FAILED',
-        parsed.message ?? 'The request could not be completed.',
+        parsed.message ?? 'That did not work. Please try again.',
       )
     }
 
@@ -216,7 +216,7 @@ async function authFetch<T>(path: string, body: unknown, timeoutMs: number): Pro
     try {
       return JSON.parse(text) as T
     } catch {
-      throw new AuthError(0, 'REQUEST_FAILED', 'The Pulse server returned an unexpected response.')
+      throw new AuthError(0, 'REQUEST_FAILED', 'We could not complete that. Please try again.')
     }
   } catch (error) {
     if (error instanceof AuthError) {
@@ -228,8 +228,8 @@ async function authFetch<T>(path: string, body: unknown, timeoutMs: number): Pro
       0,
       name === 'AbortError' ? 'REQUEST_TIMEOUT' : 'NETWORK_UNAVAILABLE',
       name === 'AbortError'
-        ? 'The Pulse server took too long to respond.'
-        : 'We could not reach the Pulse server.',
+        ? 'Pulse is taking too long to respond. Please try again.'
+        : 'We could not connect. Check your internet connection and try again.',
     )
   } finally {
     window.clearTimeout(timer)

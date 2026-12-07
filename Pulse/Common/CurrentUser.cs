@@ -6,7 +6,7 @@ public sealed class CurrentUser(IHttpContextAccessor accessor)
 {
     private ClaimsPrincipal Principal =>
         accessor.HttpContext?.User
-        ?? throw new ForbiddenException("The request has no authenticated user.");
+        ?? throw new ForbiddenException("Please sign in again.");
 
     public Guid HospitalId
     {
@@ -15,7 +15,7 @@ public sealed class CurrentUser(IHttpContextAccessor accessor)
             var value = Principal.FindFirstValue("hospital_id");
             return Guid.TryParse(value, out var hospitalId)
                 ? hospitalId
-                : throw new ForbiddenException("The access token does not contain a valid hospital id.");
+                : throw new ForbiddenException("Your account is not linked to a hospital. Sign in with a hospital account.");
         }
     }
 
@@ -26,7 +26,7 @@ public sealed class CurrentUser(IHttpContextAccessor accessor)
             var value = Principal.FindFirstValue("sub");
             return Guid.TryParse(value, out var keycloakUserId)
                 ? keycloakUserId
-                : throw new ForbiddenException("The access token does not contain a valid user id.");
+                : throw new ForbiddenException("We could not identify your account. Please sign in again.");
         }
     }
 
@@ -36,7 +36,7 @@ public sealed class CurrentUser(IHttpContextAccessor accessor)
         {
             var value = Principal.FindFirstValue("preferred_username");
             return string.IsNullOrWhiteSpace(value)
-                ? throw new ForbiddenException("The access token does not contain a user name.")
+                ? throw new ForbiddenException("We could not read your account details. Please sign in again.")
                 : value;
         }
     }

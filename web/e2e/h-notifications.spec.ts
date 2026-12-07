@@ -416,7 +416,7 @@ test('H14 browser shows notification load failure safely', async ({ page }) => {
       contentType: 'application/json',
       body: JSON.stringify({
         code: 'REQUEST_FAILED',
-        message: 'The server could not complete the request.',
+        message: 'We could not complete that. Please try again.',
       }),
     })
   })
@@ -450,7 +450,7 @@ test('H15 browser keeps the list when marking one read fails', async ({ page }) 
       contentType: 'application/json',
       body: JSON.stringify({
         code: 'REQUEST_FAILED',
-        message: 'The server could not complete the request.',
+        message: 'We could not complete that. Please try again.',
       }),
     })
   })

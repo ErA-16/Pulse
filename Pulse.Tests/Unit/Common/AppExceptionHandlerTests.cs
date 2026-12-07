@@ -97,7 +97,7 @@ public sealed class AppExceptionHandlerTests
         Assert.Equal(StatusCodes.Status500InternalServerError, status);
         Assert.NotNull(error);
         Assert.Equal("INTERNAL_ERROR", error.Code);
-        Assert.Equal("Something went wrong on our side.", error.Message);
+        Assert.Equal("We could not complete that. Please try again.", error.Message);
         Assert.DoesNotContain("secret details", error.Message);
     }
 }

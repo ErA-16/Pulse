@@ -6,7 +6,7 @@ interface ErrorPanelProps {
   onRetry?: () => void
 }
 
-export function ErrorPanel({ error, title = 'We could not finish that request', onRetry }: ErrorPanelProps) {
+export function ErrorPanel({ error, title = 'That did not work', onRetry }: ErrorPanelProps) {
   return (
     <div className="rounded-2xl border border-ember/40 bg-ember/10 p-4 text-sm text-ember-deep" role="alert">
       <p className="font-semibold">{title}</p>
