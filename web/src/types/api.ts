@@ -50,20 +50,11 @@ export interface LoginRequest {
   password: string
 }
 
-export interface RefreshRequest {
-  refreshToken: string
-}
-
-export interface LogoutRequest {
-  refreshToken: string
-  idToken?: string
-}
-
-export interface AuthTokensResponse {
-  accessToken: string
-  refreshToken: string
-  idToken: string
-  expiresIn: number
+export interface AuthSessionResponse {
+  authenticated: boolean
+  roles: string[]
+  hospitalId: string | null
+  userName: string | null
 }
 
 export interface SiteSummary {

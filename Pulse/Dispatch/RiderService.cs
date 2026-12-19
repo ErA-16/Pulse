@@ -34,52 +34,32 @@ public sealed class RiderService(
         }
     }
 
-    private async Task<Rider> GetRegisteredRiderAsync(Guid keycloakUserId, CancellationToken cancellationToken)
+    private async Task<Rider> GetApprovedRiderAsync(Guid riderId, CancellationToken cancellationToken)
     {
-        return await db.Riders
-            .FirstOrDefaultAsync(r => r.KeycloakUserId == keycloakUserId, cancellationToken)
+        var rider = await db.Riders
+            .FirstOrDefaultAsync(r => r.Id == riderId, cancellationToken)
             ?? throw new ForbiddenException("The rider account is not registered.");
-    }
 
-    private async Task<Rider> GetApprovedRiderAsync(Guid keycloakUserId, CancellationToken cancellationToken)
-    {
-        var rider = await GetRegisteredRiderAsync(keycloakUserId, cancellationToken);
         EnsureApproved(rider);
         return rider;
     }
 
-    private async Task<Guid> GetApprovedRiderIdAsync(Guid keycloakUserId, CancellationToken cancellationToken)
-    {
-        var rider = await db.Riders.AsNoTracking()
-            .Where(r => r.KeycloakUserId == keycloakUserId)
-            .Select(r => new { r.Id, r.ApprovalStatus })
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new ForbiddenException("The rider account is not registered.");
-
-        if (rider.ApprovalStatus != Admin.RiderApprovalStatus.Approved)
-        {
-            throw new ForbiddenException("The rider account is not approved.");
-        }
-
-        return rider.Id;
-    }
-
-    public async Task<RiderResponse?> TryGetAsync(Guid keycloakUserId, CancellationToken cancellationToken)
+    public async Task<RiderResponse?> TryGetAsync(Guid riderId, CancellationToken cancellationToken)
     {
         return await db.Riders.AsNoTracking()
-            .Where(r => r.KeycloakUserId == keycloakUserId)
+            .Where(r => r.Id == riderId)
             .Select(r => new RiderResponse(r.Id, r.DisplayName, r.PhoneNumber, r.IsAvailable, r.ApprovalStatus))
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<RiderResponse> GetAsync(Guid keycloakUserId, CancellationToken cancellationToken)
+    public async Task<RiderResponse> GetAsync(Guid riderId, CancellationToken cancellationToken)
     {
-        return await TryGetAsync(keycloakUserId, cancellationToken)
+        return await TryGetAsync(riderId, cancellationToken)
             ?? throw new ForbiddenException("The rider account is not registered.");
     }
 
     public async Task<OrderPageResponse> GetHistoryPageAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         int page,
         int pageSize,
         OrderStatus? status,
@@ -87,13 +67,13 @@ public sealed class RiderService(
         DateTimeOffset? to,
         CancellationToken cancellationToken)
     {
-        var riderId = await GetApprovedRiderIdAsync(keycloakUserId, cancellationToken);
+        var rider = await GetApprovedRiderAsync(riderId, cancellationToken);
 
         await using var transaction = await db.Database
             .BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
 
         var query = db.Orders.AsNoTracking()
-            .Where(o => o.AssignedRiderId == riderId && HistoryOrderStatuses.Contains(o.Status));
+            .Where(o => o.AssignedRiderId == rider.Id && HistoryOrderStatuses.Contains(o.Status));
 
         if (status is not null)
         {
@@ -109,7 +89,6 @@ public sealed class RiderService(
         {
             query = query.Where(o => o.CompletedAt < to.Value);
         }
-
 
         var totalCount = await query.CountAsync(cancellationToken);
         var skip = (long)(page - 1) * pageSize;
@@ -142,15 +121,15 @@ public sealed class RiderService(
     }
 
     public async Task<RiderEarningsResponse> GetEarningsAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         DateTimeOffset? from,
         DateTimeOffset? to,
         CancellationToken cancellationToken)
     {
-        var riderId = await GetApprovedRiderIdAsync(keycloakUserId, cancellationToken);
+        var rider = await GetApprovedRiderAsync(riderId, cancellationToken);
 
         var query = db.Orders.AsNoTracking()
-            .Where(o => o.AssignedRiderId == riderId && o.Status == OrderStatus.Delivered);
+            .Where(o => o.AssignedRiderId == rider.Id && o.Status == OrderStatus.Delivered);
 
         if (from is not null)
         {
@@ -173,12 +152,12 @@ public sealed class RiderService(
     }
 
     public async Task UpdateLocationAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         double latitude,
         double longitude,
         CancellationToken cancellationToken)
     {
-        var rider = await GetApprovedRiderAsync(keycloakUserId, cancellationToken);
+        var rider = await GetApprovedRiderAsync(riderId, cancellationToken);
         var utcNow = timeProvider.GetUtcNow();
 
         var updated = await db.Riders
@@ -197,9 +176,9 @@ public sealed class RiderService(
         throw new ConflictException("NO_ACTIVE_ORDER", "The rider has no active order to track.");
     }
 
-    public async Task SetAvailabilityAsync(Guid keycloakUserId, bool isAvailable, CancellationToken cancellationToken)
+    public async Task SetAvailabilityAsync(Guid riderId, bool isAvailable, CancellationToken cancellationToken)
     {
-        var rider = await GetApprovedRiderAsync(keycloakUserId, cancellationToken);
+        var rider = await GetApprovedRiderAsync(riderId, cancellationToken);
 
         if (rider.IsAvailable == isAvailable)
         {

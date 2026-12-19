@@ -11,9 +11,9 @@ A hospital-first dispatch system for time-critical blood and lab samples in Lago
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=0B0B0B)](https://react.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
-[![Keycloak](https://img.shields.io/badge/Keycloak-26-4D4D4D?style=for-the-badge&logo=keycloak&logoColor=white)](https://www.keycloak.org/)
+[![Auth0](https://img.shields.io/badge/Auth0-EB5424?style=for-the-badge&logo=auth0&logoColor=white)](https://auth0.com/)
 [![Kafka](https://img.shields.io/badge/Kafka-events-231F20?style=for-the-badge&logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
-![Status](https://img.shields.io/badge/status-tested%20%C2%B7%20deploy--ready-2E7D5B?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-tested%20locally-2E7D5B?style=for-the-badge)
 
 <img src="web/public/images/handover-moment.jpg" width="100%" alt="A sealed sample box being handed over" />
 
@@ -40,11 +40,14 @@ A background worker offers pending orders to available riders. An order has one 
 **3. A handover you can prove**  
 Riders move the order through pickup, transit, delivery, failure, or the cancellation return. The hospital sees the latest rider position, temperature readings, notifications, and a final record. Flagged samples are accepted or rejected by the receiving site, never by the system alone.
 
+**4. Sign in without exposing tokens**  
+Auth0 checks the password. The browser receives an HttpOnly session cookie, not an access token. Unsafe requests also need a matching CSRF cookie and header.
+
 ## 🧭 How I built it
 
 I started with the backend because that was the part I could not fake.
 
-Authentication, tenant isolation, the order state machine, dispatch, retries, and audit all came before the screens. I built the API in vertical slices, and each slice ended with a proof: two riders accepting at once, the same request arriving twice, a rider jumping an illegal status, or Keycloak being unavailable during signup.
+Authentication, tenant isolation, the order state machine, dispatch, retries, and audit all came before the screens. I built the API in vertical slices, and each slice ended with a proof: two riders accepting at once, the same request arriving twice, a rider jumping an illegal status, or Auth0 being unavailable during signup.
 
 The frontend came last. By then the API could already survive a bad day. The hospital app is the visible part, but the interesting work is underneath: conditional updates, unique constraints, transactional outbox rows, append-only audit, and rate limits.
 
@@ -55,7 +58,7 @@ That is the journey this project records. Not a pitch deck. A series of decision
 | Part | Status |
 | --- | --- |
 | Hospital web app | ✅ Working |
-| API, Keycloak auth, tenant isolation | ✅ Working |
+| API, Auth0 identity, cookie sessions, tenant isolation | ✅ Working |
 | Hospital site, quote, order, cancel | ✅ Working |
 | Dispatch and rider simulation | ✅ Working |
 | Map, tracking, temperature decisions | ✅ Working |
@@ -64,16 +67,16 @@ That is the journey this project records. Not a pitch deck. A series of decision
 | Kafka outbox publisher | ✅ Working; disabled by default |
 | Kafka consumers | 🟡 Next |
 | Rider app | ⛔ Not built; the rider side is simulated |
-| Testing | ✅ Broad automated coverage and manual end-to-end checks |
-| Production deployment | ✅ Deploy-ready and tested end to end; public URL coming soon |
+| Testing | ✅ Unit tests, build, lint, and typecheck pass; integration and E2E still need a post-auth run |
+| Production deployment | 🟡 Deploy-ready; public URL coming soon |
 
 ## 🗺️ Under the hood
 
 ```mermaid
 flowchart LR
-    Web["Hospital web<br/>React"] --> API["Pulse API<br/>ASP.NET Core"]
+    Web["Hospital web<br/>React"] -->|"HttpOnly cookie + CSRF"| API["Pulse API<br/>ASP.NET Core"]
     API --> DB[("PostgreSQL<br/>Neon")]
-    API --> KC["Keycloak"]
+    API --> A0["Auth0"]
     API --> ORS["OpenRouteService"]
     API -. optional .-> Mail["Resend"]
     API --> Workers["Background workers<br/>Dispatch · notifications · demo"]
@@ -82,7 +85,7 @@ flowchart LR
     Rider["Rider app<br/>next"] -.-> API
 ```
 
-PostgreSQL is the source of truth. A state change and its event are saved in one transaction, and the outbox publisher sends the event after Kafka confirms it. The workers currently run inside the API process; the next step is a separate worker process as the event pipeline grows.
+PostgreSQL is the source of truth. Auth0 owns identity. The browser keeps only an HttpOnly session cookie, and PostgreSQL stores a hash of the session key. A state change and its event are saved in one transaction, and the outbox publisher sends the event after Kafka confirms it. The workers currently run inside the API process; the next step is a separate worker process as the event pipeline grows.
 
 > Kafka is here for behaviour, not volume. The target load is small. The event pipeline exists to handle late data, replay, and failure without losing the order record.
 
@@ -92,7 +95,7 @@ PostgreSQL is the source of truth. A state change and its event are saved in one
 | --- | --- |
 | API | .NET 10, ASP.NET Core, EF Core |
 | Data | PostgreSQL, Neon |
-| Identity | Keycloak, JWT bearer authentication |
+| Identity | Auth0, HttpOnly cookie sessions, CSRF protection |
 | Events | Confluent.Kafka, transactional outbox |
 | Web | React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL |
 | Tests | xUnit, Playwright |
@@ -104,7 +107,7 @@ PostgreSQL is the source of truth. A state change and its event are saved in one
 - **Idempotency is a product feature.** A retry should return the same answer, not create a second order.
 - **Two users can always do the same thing at the same moment.** The design has to say who wins and how the loser is told.
 - **The failure path is where the real design lives.** A crash, timeout, or duplicate message teaches you more than the happy path.
-- **An authentication provider is better than building my own.** I used Keycloak instead of writing password handling, tokens, and sessions myself. It taught me the boundary: Keycloak owns identity, and Pulse owns roles, hospital access, and rules.
+- **An authentication provider is better than building my own.** I used Auth0 instead of writing password handling. Auth0 owns identity, and Pulse owns roles, hospital access, and rules. The browser never sees the access token; it gets an HttpOnly session cookie, and the database stores only a hash of the session key.
 - **Not everything should be cached.** Live order state, the winner of an offer, and the result of a retry must come from the source of truth. Stale data can make a wrong answer look safe.
 - **Error responses need a shape.** A consistent response with the right status code and a safe message makes the app easier to trust. Real details belong in logs, not on the screen.
 - **Background work is a flow, not one job.** Workers, the transactional outbox, retries, late events, and Kafka taught me how work can move without losing the order record.
@@ -114,24 +117,47 @@ PostgreSQL is the source of truth. A state change and its event are saved in one
 <details>
 <summary>Local setup</summary>
 
-Pulse is not a one-command demo. You need the API, PostgreSQL, Keycloak, and the web app running together.
+Pulse is not a one-command demo. You need the API, PostgreSQL, Auth0, and the web app running together.
 
 ### Prerequisites
 
 - .NET 10 SDK
 - Node.js 24
 - PostgreSQL (Neon or a local server)
-- Keycloak 26 with a `pulse` realm
+- Auth0 tenant with an API audience and two applications
 
-The realm needs the `pulse-api` and `pulse-admin` clients, the `hospital`, `rider`, and `admin` roles, and a `hospital_id` user attribute mapped into the token. Pulse stores no passwords; Keycloak owns identity.
+Create an Auth0 API with the identifier `https://pulse-api`. Create a login application with the `Password` grant enabled, and a machine-to-machine application allowed to call the Auth0 Management API with `read:users`, `create:users`, `update:users`, `delete:users`, and `create:user_tickets`. Pulse stores no passwords; Auth0 owns identity.
+
+Add an Auth0 Action that writes these claims into the access token:
+
+- `https://pulse.app/pulse_user_id`
+- `https://pulse.app/hospital_id`
+- `https://pulse.app/user_name`
+- `https://pulse.app/roles` with values such as `hospital`, `rider`, or `admin`
 
 ### API
 
 ```bash
 dotnet user-secrets --project Pulse set "ConnectionStrings:DefaultConnection" "<your-postgres-connection>"
-dotnet user-secrets --project Pulse set "Keycloak:AdminClientSecret" "<your-keycloak-admin-secret>"
+dotnet user-secrets --project Pulse set "Auth0:Authority" "https://<your-tenant>.auth0.com/"
+dotnet user-secrets --project Pulse set "Auth0:Audience" "https://pulse-api"
+dotnet user-secrets --project Pulse set "Auth0:ClientId" "<your-login-client-id>"
+dotnet user-secrets --project Pulse set "Auth0:ClientSecret" "<your-login-client-secret>"
+dotnet user-secrets --project Pulse set "Auth0:ManagementClientId" "<your-management-client-id>"
+dotnet user-secrets --project Pulse set "Auth0:ManagementClientSecret" "<your-management-client-secret>"
+dotnet user-secrets --project Pulse set "Demo:RiderPassword" "<strong-demo-rider-password>"
 dotnet ef database update --project Pulse
 dotnet run --project Pulse
+```
+
+`Demo:RiderPassword` is optional for normal use but is needed when the demo seeder creates rider accounts in Auth0. Use 15–72 characters and avoid 3 or more repeated or sequential characters.
+
+Optional email:
+
+```bash
+dotnet user-secrets --project Pulse set "Email:Enabled" "true"
+dotnet user-secrets --project Pulse set "Email:Resend:ApiKey" "<your-resend-api-key>"
+dotnet user-secrets --project Pulse set "Email:Resend:FromAddress" "<your-verified-from-address>"
 ```
 
 ### Web
@@ -155,7 +181,7 @@ cd web
 npx playwright test
 ```
 
-The Playwright specs in `web/e2e` cover the main hospital, rider, dispatch, notification, and admin flows. I also ran the main flows by hand. They need a running API, Keycloak, and the local E2E settings file. That file stays out of Git.
+The Playwright specs in `web/e2e` cover the main hospital, rider, dispatch, notification, and admin flows. They need a running API, Auth0, and the local E2E settings file. That file stays out of Git. The auth helper still needs to move from fake tokens to the cookie session flow before the full suite will pass.
 
 </details>
 
@@ -163,7 +189,7 @@ The Playwright specs in `web/e2e` cover the main hospital, rider, dispatch, noti
 
 - Build the rider app and replace the simulation worker.
 - Add Kafka consumers for the event pipeline.
-- Deploy the API, Keycloak, and Kafka to the free Oracle tier, with Neon and Cloudflare, then add the public URL here.
+- Deploy the API and Kafka to the free Oracle tier, with Auth0, Neon, and Cloudflare, then add the public URL here.
 - Explore a payments and settlement system for orders.
 - Onboard real hospitals and run the operational workflows with real data.
 

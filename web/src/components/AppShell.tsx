@@ -18,6 +18,7 @@ export function AppShell() {
   const [notifications, setNotifications] = useState<NotificationResponse[]>([])
   const seenIdsRef = useRef(new Set<string>())
   const dismissedIdsRef = useRef(new Set<string>())
+  const baselineLoadedRef = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -26,6 +27,15 @@ export function AppShell() {
       try {
         const page = await listNotifications(1, 3, true)
         if (!active) {
+          return
+        }
+
+        if (!baselineLoadedRef.current) {
+          for (const item of page.items) {
+            seenIdsRef.current.add(item.id)
+          }
+
+          baselineLoadedRef.current = true
           return
         }
 

@@ -10,7 +10,7 @@ namespace Pulse.Auth;
 
 public sealed class SignupService(
     AppDbContext db,
-    KeycloakAdminClient keycloak,
+    Auth0AdminClient auth0,
     TimeProvider timeProvider,
     ILogger<SignupService> logger)
 {
@@ -57,12 +57,12 @@ public sealed class SignupService(
             throw new ConflictException("ACCOUNT_EXISTS", "An account with this email already exists.");
         }
 
-        var keycloakStopwatch = Stopwatch.StartNew();
+        var auth0Stopwatch = Stopwatch.StartNew();
 
         try
         {
-            await keycloak.CreateHospitalUserAsync(email, request.Password, hospital.Id, cancellationToken);
-            logger.LogInformation("Signup Keycloak user created in {ElapsedMs} ms.", keycloakStopwatch.ElapsedMilliseconds);
+            await auth0.CreateHospitalUserAsync(email, request.Password, hospital.Id, cancellationToken);
+            logger.LogInformation("Signup Auth0 user created in {ElapsedMs} ms.", auth0Stopwatch.ElapsedMilliseconds);
         }
         catch
         {
@@ -92,14 +92,11 @@ public sealed class SignupService(
             throw new ConflictException("PHONE_NUMBER_ALREADY_REGISTERED", "This phone number is already registered.");
         }
 
-        var keycloakUserId = await keycloak.CreatePendingRiderUserAsync(email, request.Password, cancellationToken);
-
         var utcNow = timeProvider.GetUtcNow();
 
         var rider = new Rider
         {
             Id = Guid.NewGuid(),
-            KeycloakUserId = keycloakUserId,
             Email = email,
             DisplayName = displayName,
             PhoneNumber = phoneNumber,
@@ -109,6 +106,13 @@ public sealed class SignupService(
             UpdatedAt = utcNow
         };
 
+        var auth0UserId = await auth0.CreatePendingRiderUserAsync(
+            email,
+            request.Password,
+            rider.Id,
+            cancellationToken);
+
+        rider.Auth0UserId = auth0UserId;
         db.Riders.Add(rider);
 
         try
@@ -118,23 +122,23 @@ public sealed class SignupService(
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505", ConstraintName: "ux_riders_phone_number" })
         {
             db.ChangeTracker.Clear();
-            await keycloak.DeleteUserAsync(keycloakUserId, CancellationToken.None);
+            await auth0.DeleteUserAsync(auth0UserId, CancellationToken.None);
             throw new ConflictException("PHONE_NUMBER_ALREADY_REGISTERED", "This phone number is already registered.");
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505", ConstraintName: "ux_riders_email" })
         {
             db.ChangeTracker.Clear();
-            await keycloak.DeleteUserAsync(keycloakUserId, CancellationToken.None);
+            await auth0.DeleteUserAsync(auth0UserId, CancellationToken.None);
             throw new ConflictException("ACCOUNT_EXISTS", "An account with this email already exists.");
         }
         catch (Exception ex)
         {
             db.ChangeTracker.Clear();
-            await keycloak.DeleteUserAsync(keycloakUserId, CancellationToken.None);
+            await auth0.DeleteUserAsync(auth0UserId, CancellationToken.None);
 
             if (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Could not save rider {RiderId} after creating Keycloak user {KeycloakUserId}.", rider.Id, keycloakUserId);
+                logger.LogError(ex, "Could not save rider {RiderId} after creating Auth0 user {Auth0UserId}.", rider.Id, auth0UserId);
             }
 
             throw;

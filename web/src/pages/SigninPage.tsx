@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
-import { AuthError } from '../auth/keycloak'
+import { AuthError } from '../auth/session'
 
 interface SigninState {
   notice?: string
@@ -47,11 +47,14 @@ function signInErrorMessage(error: unknown): string {
 }
 
 export function SigninPage() {
-  const { session, signIn } = useAuth()
+  const { session, signIn, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const state = (location.state as SigninState | null) ?? {}
   const nextPath = state.from && state.from.startsWith('/') && !state.from.startsWith('//') ? state.from : '/app'
+  const canOpenHospital = session.authenticated
+    && session.roles.includes('hospital')
+    && Boolean(session.hospitalId)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -59,10 +62,10 @@ export function SigninPage() {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    if (session.authenticated) {
+    if (canOpenHospital) {
       navigate(nextPath, { replace: true })
     }
-  }, [session.authenticated, navigate, nextPath])
+  }, [canOpenHospital, navigate, nextPath])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -146,6 +149,18 @@ export function SigninPage() {
                 {state.notice}
               </p>
             ) : null}
+            {session.authenticated && !canOpenHospital ? (
+              <div className="mt-6 rounded-2xl border border-forest/25 bg-forest/10 p-3 text-sm text-forest">
+                <p>This account cannot open the hospital area. Sign out to use a hospital account.</p>
+                <button
+                  className="button-secondary mt-3 px-3 py-1.5"
+                  type="button"
+                  onClick={() => void signOut()}
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : null}
             {error ? (
               <p className="mt-6 rounded-2xl border border-ember/35 bg-ember/10 p-3 text-sm text-ember-deep" role="alert">
                 {error}
@@ -166,7 +181,12 @@ export function SigninPage() {
                 />
               </div>
               <div>
-                <label className="label" htmlFor="signinPassword">Password</label>
+                <div className="flex items-center justify-between gap-3">
+                  <label className="label" htmlFor="signinPassword">Password</label>
+                  <Link className="text-xs font-bold text-ember-deep hover:underline" to="/forgot-password">
+                    Forgot password?
+                  </Link>
+                </div>
                 <div className="relative">
                   <input
                     id="signinPassword"

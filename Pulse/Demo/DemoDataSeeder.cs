@@ -79,7 +79,7 @@ public sealed class DemoDataSeeder(
     private async Task SeedAsync(DemoSettings settings, CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
-        var keycloak = scope.ServiceProvider.GetRequiredService<KeycloakAdminClient>();
+        var auth0 = scope.ServiceProvider.GetRequiredService<Auth0AdminClient>();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -98,13 +98,13 @@ public sealed class DemoDataSeeder(
         foreach (var riderSettings in settings.Riders)
         {
             riderIndex++;
-            await SeedRiderAsync(db, keycloak, settings.RiderPassword, riderSettings, usedNames, riderIndex, cancellationToken);
+            await SeedRiderAsync(db, auth0, settings.RiderPassword, riderSettings, usedNames, riderIndex, cancellationToken);
         }
     }
 
     private async Task SeedRiderAsync(
         AppDbContext db,
-        KeycloakAdminClient keycloak,
+        Auth0AdminClient auth0,
         string? password,
         DemoRiderSettings riderSettings,
         ISet<string> usedNames,
@@ -114,43 +114,47 @@ public sealed class DemoDataSeeder(
         var email = riderSettings.Email.Trim().ToLowerInvariant();
         var phoneNumber = riderSettings.PhoneNumber.Trim();
 
-        Guid? keycloakUserId = null;
-        var createdKeycloakUser = false;
+        string? auth0UserId = null;
+        var createdAuth0User = false;
 
         try
         {
-            keycloakUserId = await keycloak.FindUserIdByEmailAsync(email, cancellationToken);
+            var rider = await db.Riders
+                .FirstOrDefaultAsync(r => r.Email == email, cancellationToken);
 
-            if (keycloakUserId is null)
+            auth0UserId = await auth0.FindUserIdByEmailAsync(email, cancellationToken);
+
+            var riderId = rider?.Id ?? Guid.NewGuid();
+
+            if (auth0UserId is null)
             {
                 if (string.IsNullOrWhiteSpace(password))
                 {
-                    logger.LogWarning("Demo rider {Email} was skipped because the Keycloak user is missing and no seed password is configured.", email);
+                    logger.LogWarning("Demo rider {Email} was skipped because the Auth0 user is missing and no seed password is configured.", email);
                     return;
                 }
 
                 try
                 {
-                    keycloakUserId = await keycloak.CreateRiderUserAsync(email, password, cancellationToken);
-                    createdKeycloakUser = true;
+                    auth0UserId = await auth0.CreateRiderUserAsync(email, password, riderId, cancellationToken);
+                    createdAuth0User = true;
                 }
                 catch (ConflictException)
                 {
-                    keycloakUserId = await keycloak.FindUserIdByEmailAsync(email, cancellationToken);
+                    auth0UserId = await auth0.FindUserIdByEmailAsync(email, cancellationToken);
                 }
             }
 
-            if (keycloakUserId is null)
+            if (auth0UserId is null)
             {
-                throw new InvalidOperationException("The demo rider Keycloak user could not be found or created.");
+                throw new InvalidOperationException("The demo rider Auth0 user could not be found or created.");
             }
 
-            var userId = keycloakUserId.Value;
-
-            await keycloak.EnsureRealmRoleAsync(userId, "rider", cancellationToken);
-
-            var rider = await db.Riders
-                .FirstOrDefaultAsync(r => r.KeycloakUserId == userId, cancellationToken);
+            if (rider is null)
+            {
+                rider = await db.Riders
+                    .FirstOrDefaultAsync(r => r.Auth0UserId == auth0UserId, cancellationToken);
+            }
 
             var utcNow = timeProvider.GetUtcNow();
 
@@ -158,8 +162,8 @@ public sealed class DemoDataSeeder(
             {
                 rider = new Rider
                 {
-                    Id = Guid.NewGuid(),
-                    KeycloakUserId = userId,
+                    Id = riderId,
+                    Auth0UserId = auth0UserId,
                     Email = email,
                     DisplayName = PickDisplayName(usedNames, riderIndex),
                     PhoneNumber = phoneNumber,
@@ -180,6 +184,12 @@ public sealed class DemoDataSeeder(
                 }
 
                 var changed = false;
+
+                if (!string.Equals(rider.Auth0UserId, auth0UserId, StringComparison.Ordinal))
+                {
+                    rider.Auth0UserId = auth0UserId;
+                    changed = true;
+                }
 
                 if (string.IsNullOrWhiteSpace(rider.DisplayName))
                 {
@@ -225,16 +235,25 @@ public sealed class DemoDataSeeder(
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505", ConstraintName: "ux_riders_phone_number" })
             {
                 db.ChangeTracker.Clear();
-                await DeleteCreatedUserAsync(keycloak, userId, createdKeycloakUser);
+                await DeleteCreatedUserAsync(auth0, auth0UserId, createdAuth0User);
                 logger.LogError("A demo rider was skipped because its phone number is already used by another rider.");
                 return;
             }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505", ConstraintName: "ux_riders_keycloak_user_id" })
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505", ConstraintName: "ux_riders_auth0_user_id" })
             {
                 db.ChangeTracker.Clear();
-                await DeleteCreatedUserAsync(keycloak, userId, createdKeycloakUser);
-                logger.LogError("A demo rider was skipped because the Keycloak user is already linked to another rider.");
+                await DeleteCreatedUserAsync(auth0, auth0UserId, createdAuth0User);
+                logger.LogError("A demo rider was skipped because the Auth0 user is already linked to another rider.");
                 return;
+            }
+
+            try
+            {
+                await auth0.EnsureRiderUserAsync(auth0UserId, riderId, true, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Demo rider {RiderId} was saved but its Auth0 metadata could not be updated.", rider.Id);
             }
 
             logger.LogInformation("Demo rider {RiderId} is ready.", rider.Id);
@@ -245,9 +264,9 @@ public sealed class DemoDataSeeder(
         }
         catch (Exception ex)
         {
-            if (createdKeycloakUser && keycloakUserId is not null)
+            if (createdAuth0User && auth0UserId is not null)
             {
-                await keycloak.DeleteUserAsync(keycloakUserId.Value, CancellationToken.None);
+                await auth0.DeleteUserAsync(auth0UserId, CancellationToken.None);
             }
 
             logger.LogError(ex, "Could not seed a demo rider.");
@@ -277,10 +296,10 @@ public sealed class DemoDataSeeder(
         return fallback;
     }
 
-    private static Task DeleteCreatedUserAsync(KeycloakAdminClient keycloak, Guid userId, bool createdKeycloakUser)
+    private static Task DeleteCreatedUserAsync(Auth0AdminClient auth0, string userId, bool createdAuth0User)
     {
-        return createdKeycloakUser
-            ? keycloak.DeleteUserAsync(userId, CancellationToken.None)
+        return createdAuth0User
+            ? auth0.DeleteUserAsync(userId, CancellationToken.None)
             : Task.CompletedTask;
     }
 }

@@ -73,13 +73,13 @@ public sealed class StartupAndSecurityTests : IAsyncLifetime
         {
             hospitalName = "Rate Limited Hospital",
             email = "rate1@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
         var second = await client.PostAsJsonAsync("/api/v1/auth/signup", new
         {
             hospitalName = "Rate Limited Hospital 2",
             email = "rate2@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         Assert.NotEqual(HttpStatusCode.TooManyRequests, first.StatusCode);
@@ -89,15 +89,15 @@ public sealed class StartupAndSecurityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Production_NonHttpsKeycloakAuthority_FailsToStart()
+    public async Task Production_NonHttpsAuth0Authority_FailsToStart()
     {
         var factory = new PulseWebAppFactory
         {
             EnvironmentName = "Production",
             ExtraSettings = new Dictionary<string, string?>
             {
-                ["Keycloak:Authority"] = "http://keycloak.test/realms/pulse",
-                ["Keycloak:RequireHttpsMetadata"] = "true"
+                ["Auth0:Authority"] = "http://auth0.test/",
+                ["Auth0:RequireHttpsMetadata"] = "true"
             }
         };
 
@@ -119,8 +119,8 @@ public sealed class StartupAndSecurityTests : IAsyncLifetime
             EnvironmentName = "Production",
             ExtraSettings = new Dictionary<string, string?>
             {
-                ["Keycloak:Authority"] = "https://keycloak.test/realms/pulse",
-                ["Keycloak:RequireHttpsMetadata"] = "false"
+                ["Auth0:Authority"] = "https://auth0.test/",
+                ["Auth0:RequireHttpsMetadata"] = "false"
             }
         };
 

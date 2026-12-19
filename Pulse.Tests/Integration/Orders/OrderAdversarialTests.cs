@@ -44,10 +44,10 @@ public sealed class OrderAdversarialTests : IAsyncLifetime
         client.DefaultRequestHeaders.Add("X-Test-Roles", "hospital");
     }
 
-    private static void AuthRider(HttpClient client, Guid keycloakUserId, string user = "rider-user")
+    private static void AuthRider(HttpClient client, Guid pulseUserId, string user = "rider-user")
     {
         client.DefaultRequestHeaders.Add("X-Test-Authenticated", "true");
-        client.DefaultRequestHeaders.Add("X-Test-Sub", keycloakUserId.ToString());
+        client.DefaultRequestHeaders.Add("X-Test-Sub", pulseUserId.ToString());
         client.DefaultRequestHeaders.Add("X-Test-User", user);
         client.DefaultRequestHeaders.Add("X-Test-Roles", "rider");
     }

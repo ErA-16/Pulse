@@ -3,6 +3,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -69,49 +71,86 @@ builder.Services.AddCors(options =>
     options.AddPolicy("frontend", policy => policy
         .WithOrigins(frontendOrigin)
         .WithMethods("GET", "POST", "PUT", "OPTIONS")
-        .WithHeaders("Authorization", "Content-Type", "Idempotency-Key"));
+        .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", CsrfMiddleware.HeaderName)
+        .AllowCredentials());
 });
 
-var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
-var keycloakAudience = builder.Configuration["Keycloak:Audience"];
+builder.Services.AddOptions<AuthSessionSettings>()
+    .BindConfiguration(AuthSessionSettings.SectionName)
+    .Validate(AuthSessionSettings.IsValid, "AuthSession must define a cookie name, timeouts between 1 minute and 365 days, and an absolute timeout longer than the idle timeout.")
+    .ValidateOnStart();
 
-if (string.IsNullOrWhiteSpace(keycloakAuthority) || string.IsNullOrWhiteSpace(keycloakAudience))
+var sessionSettings = builder.Configuration
+    .GetSection(AuthSessionSettings.SectionName)
+    .Get<AuthSessionSettings>() ?? new AuthSessionSettings();
+
+var auth0Authority = builder.Configuration["Auth0:Authority"];
+var auth0Audience = builder.Configuration["Auth0:Audience"];
+var auth0ClientId = builder.Configuration["Auth0:ClientId"];
+var auth0ClientSecret = builder.Configuration["Auth0:ClientSecret"];
+var auth0ManagementClientId = builder.Configuration["Auth0:ManagementClientId"];
+var auth0ManagementClientSecret = builder.Configuration["Auth0:ManagementClientSecret"];
+
+if (string.IsNullOrWhiteSpace(auth0Authority) || string.IsNullOrWhiteSpace(auth0Audience))
 {
-    throw new InvalidOperationException("Keycloak 'Authority' and 'Audience' must be configured.");
+    throw new InvalidOperationException("Auth0 'Authority' and 'Audience' must be configured.");
 }
 
-var requireHttpsMetadata = builder.Configuration.GetValue("Keycloak:RequireHttpsMetadata", true);
-
-if (builder.Environment.IsProduction() && !keycloakAuthority.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+if (string.IsNullOrWhiteSpace(auth0ClientId) || string.IsNullOrWhiteSpace(auth0ClientSecret))
 {
-    throw new InvalidOperationException("Keycloak 'Authority' must use HTTPS in production.");
+    throw new InvalidOperationException("Auth0 'ClientId' and 'ClientSecret' must be configured.");
+}
+
+if (string.IsNullOrWhiteSpace(auth0ManagementClientId) || string.IsNullOrWhiteSpace(auth0ManagementClientSecret))
+{
+    throw new InvalidOperationException("Auth0 'ManagementClientId' and 'ManagementClientSecret' must be configured.");
+}
+
+var requireHttpsMetadata = builder.Configuration.GetValue("Auth0:RequireHttpsMetadata", true);
+
+if (builder.Environment.IsProduction() && !auth0Authority.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("Auth0 'Authority' must use HTTPS in production.");
 }
 
 if (builder.Environment.IsProduction() && !requireHttpsMetadata)
 {
-    throw new InvalidOperationException("Keycloak 'RequireHttpsMetadata' must be true in production.");
+    throw new InvalidOperationException("Auth0 'RequireHttpsMetadata' must be true in production.");
 }
 
-var keycloakAdminClientId = builder.Configuration["Keycloak:AdminClientId"];
-var keycloakAdminClientSecret = builder.Configuration["Keycloak:AdminClientSecret"];
-
-if (string.IsNullOrWhiteSpace(keycloakAdminClientId) || string.IsNullOrWhiteSpace(keycloakAdminClientSecret))
-{
-    throw new InvalidOperationException("Keycloak 'AdminClientId' and 'AdminClientSecret' must be configured.");
-}
-
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+builder.Services.AddAuthentication(options =>
     {
-        options.Authority = keycloakAuthority;
-        options.Audience = keycloakAudience;
+        options.DefaultScheme = "BearerOrCookie";
+        options.DefaultAuthenticateScheme = "BearerOrCookie";
+        options.DefaultChallengeScheme = "BearerOrCookie";
+    })
+    .AddPolicyScheme("BearerOrCookie", "Bearer or cookie", options =>
+    {
+        options.ForwardDefaultSelector = context =>
+            context.Request.Headers.ContainsKey("Authorization")
+                ? JwtBearerDefaults.AuthenticationScheme
+                : CookieAuthenticationDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
+    {
+        options.Authority = auth0Authority;
+        options.Audience = auth0Audience;
         options.RequireHttpsMetadata = requireHttpsMetadata;
         options.MapInboundClaims = false;
         options.TokenValidationParameters.RoleClaimType = "roles";
-        options.TokenValidationParameters.NameClaimType = "preferred_username";
-        options.TokenValidationParameters.ValidAudience = keycloakAudience;
+        options.TokenValidationParameters.NameClaimType = "user_name";
+        options.TokenValidationParameters.ValidAudience = auth0Audience;
         options.Events = new JwtBearerEvents
         {
+            OnTokenValidated = context =>
+            {
+                if (context.Principal?.Identity is ClaimsIdentity identity)
+                {
+                    Auth0Claims.Map(identity);
+                }
+
+                return Task.CompletedTask;
+            },
             OnChallenge = context =>
             {
                 context.HandleResponse();
@@ -128,7 +167,41 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     new ApiError("FORBIDDEN", "You do not have access to this."));
             }
         };
+    })
+    .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
+    {
+        options.Cookie.Name = sessionSettings.CookieName;
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.Path = "/";
+        options.Cookie.IsEssential = true;
+        options.SlidingExpiration = true;
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(sessionSettings.IdleTimeoutMinutes);
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnRedirectToLogin = context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.ContentType = "application/json";
+                return context.Response.WriteAsJsonAsync(
+                    new ApiError("UNAUTHORIZED", "Please sign in to continue."));
+            },
+            OnRedirectToAccessDenied = context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.ContentType = "application/json";
+                return context.Response.WriteAsJsonAsync(
+                    new ApiError("FORBIDDEN", "You do not have access to this."));
+            }
+        };
     });
+
+builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
+    .Configure<DbTicketStore>((options, store) => options.SessionStore = store);
+
 builder.Services.AddAuthorization(options =>
 {
     options.FallbackPolicy = new AuthorizationPolicyBuilder()
@@ -182,6 +255,14 @@ var loginWindowSeconds = builder.Configuration.GetValue("RateLimiting:Login:Wind
 if (loginPermitLimit < 1 || loginWindowSeconds < 1)
 {
     throw new InvalidOperationException("RateLimiting:Login values must be positive.");
+}
+
+var forgotPasswordPermitLimit = builder.Configuration.GetValue("RateLimiting:ForgotPassword:PermitLimit", 3);
+var forgotPasswordWindowSeconds = builder.Configuration.GetValue("RateLimiting:ForgotPassword:WindowSeconds", 60);
+
+if (forgotPasswordPermitLimit < 1 || forgotPasswordWindowSeconds < 1)
+{
+    throw new InvalidOperationException("RateLimiting:ForgotPassword values must be positive.");
 }
 
 var tokenRefreshPermitLimit = builder.Configuration.GetValue("RateLimiting:TokenRefresh:PermitLimit", 60);
@@ -384,6 +465,17 @@ builder.Services.AddRateLimiter(options =>
         {
             PermitLimit = loginPermitLimit,
             Window = TimeSpan.FromSeconds(loginWindowSeconds),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+
+    options.AddPolicy("forgot-password", httpContext =>
+    {
+        return RateLimitPartition.GetFixedWindowLimiter(httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = forgotPasswordPermitLimit,
+            Window = TimeSpan.FromSeconds(forgotPasswordWindowSeconds),
             QueueLimit = 0,
             AutoReplenishment = true
         });
@@ -633,7 +725,9 @@ builder.Services.AddOptions<OpenRouteServiceSettings>()
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
+builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<DbTicketStore>();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<AuditWriter>();
 builder.Services.AddScoped<OrdersService>();
@@ -643,9 +737,10 @@ builder.Services.AddScoped<OfferService>();
 builder.Services.AddScoped<DispatchService>();
 builder.Services.AddScoped<RiderService>();
 builder.Services.AddScoped<SignupService>();
+builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<AdminService>();
 builder.Services.AddScoped<NotificationService>();
-builder.Services.AddHttpClient<KeycloakAdminClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHttpClient<Auth0AdminClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHttpClient<LoginService>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHttpClient<RouteService>((sp, client) =>
 {
@@ -658,6 +753,7 @@ builder.Services.AddHttpClient<ResendEmailSender>((sp, client) =>
     var email = sp.GetRequiredService<IOptions<EmailSettings>>().Value;
     client.Timeout = TimeSpan.FromSeconds(email.TimeoutSeconds);
 });
+builder.Services.AddHostedService<SessionCleanupWorker>();
 builder.Services.AddHostedService<DemoDataSeeder>();
 builder.Services.AddHostedService<DemoRiderSimulationWorker>();
 builder.Services.AddHostedService<DispatchWorker>();
@@ -692,6 +788,8 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
+app.UseMiddleware<LoginSessionRotationMiddleware>();
+app.UseMiddleware<CsrfMiddleware>();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
@@ -709,7 +807,7 @@ static string PartitionKey(HttpContext httpContext)
 
 static string RiderPartitionKey(HttpContext httpContext)
 {
-    return httpContext.User.FindFirstValue("sub")
+    return httpContext.User.FindFirstValue("pulse_user_id")
         ?? httpContext.Connection.RemoteIpAddress?.ToString()
         ?? "unknown";
 }
@@ -717,14 +815,14 @@ static string RiderPartitionKey(HttpContext httpContext)
 static string NotificationPartitionKey(HttpContext httpContext)
 {
     return httpContext.User.FindFirstValue("hospital_id")
-        ?? httpContext.User.FindFirstValue("sub")
+        ?? httpContext.User.FindFirstValue("pulse_user_id")
         ?? httpContext.Connection.RemoteIpAddress?.ToString()
         ?? "unknown";
 }
 
 static string AdminPartitionKey(HttpContext httpContext)
 {
-    return httpContext.User.FindFirstValue("sub")
+    return httpContext.User.FindFirstValue("pulse_user_id")
         ?? httpContext.Connection.RemoteIpAddress?.ToString()
         ?? "unknown";
 }

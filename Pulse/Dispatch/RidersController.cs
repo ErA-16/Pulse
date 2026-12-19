@@ -31,7 +31,7 @@ public sealed class RidersController(RiderService riders, CurrentUser user) : Co
     [EnableRateLimiting("rider-account-read")]
     public async Task<IActionResult> GetMe(CancellationToken cancellationToken)
     {
-        var response = await riders.GetAsync(user.KeycloakUserId, cancellationToken);
+        var response = await riders.GetAsync(user.PulseUserId, cancellationToken);
         return Ok(response);
     }
 
@@ -50,7 +50,7 @@ public sealed class RidersController(RiderService riders, CurrentUser user) : Co
         var (fromUtc, toUtc) = NormalizeRange(query.From, query.To);
 
         var response = await riders.GetHistoryPageAsync(
-            user.KeycloakUserId,
+            user.PulseUserId,
             query.Page,
             query.PageSize,
             parsedStatus,
@@ -71,7 +71,7 @@ public sealed class RidersController(RiderService riders, CurrentUser user) : Co
         var (fromUtc, toUtc) = NormalizeRange(from, to);
 
         var response = await riders.GetEarningsAsync(
-            user.KeycloakUserId,
+            user.PulseUserId,
             fromUtc,
             toUtc,
             cancellationToken);
@@ -83,7 +83,7 @@ public sealed class RidersController(RiderService riders, CurrentUser user) : Co
     [EnableRateLimiting("rider-account-write")]
     public async Task<IActionResult> SetAvailability([FromBody] RiderAvailabilityRequest request, CancellationToken cancellationToken)
     {
-        await riders.SetAvailabilityAsync(user.KeycloakUserId, request.IsAvailable!.Value, cancellationToken);
+        await riders.SetAvailabilityAsync(user.PulseUserId, request.IsAvailable!.Value, cancellationToken);
         return NoContent();
     }
 
@@ -93,7 +93,7 @@ public sealed class RidersController(RiderService riders, CurrentUser user) : Co
     public async Task<IActionResult> UpdateLocation([FromBody] UpdateRiderLocationRequest request, CancellationToken cancellationToken)
     {
         await riders.UpdateLocationAsync(
-            user.KeycloakUserId,
+            user.PulseUserId,
             request.Latitude!.Value,
             request.Longitude!.Value,
             cancellationToken);

@@ -54,28 +54,28 @@ public sealed class CurrentUserTests
     }
 
     [Fact]
-    public void KeycloakUserId_Throws_WhenClaimMissing()
+    public void PulseUserId_Throws_WhenClaimMissing()
     {
         var user = CreateUser();
 
-        Assert.Throws<ForbiddenException>(() => user.KeycloakUserId);
+        Assert.Throws<ForbiddenException>(() => user.PulseUserId);
     }
 
     [Fact]
-    public void KeycloakUserId_Throws_WhenClaimInvalid()
+    public void PulseUserId_Throws_WhenClaimInvalid()
     {
-        var user = CreateUser(new Claim("sub", "bad"));
+        var user = CreateUser(new Claim("pulse_user_id", "bad"));
 
-        Assert.Throws<ForbiddenException>(() => user.KeycloakUserId);
+        Assert.Throws<ForbiddenException>(() => user.PulseUserId);
     }
 
     [Fact]
-    public void KeycloakUserId_ReturnsValue_WhenValid()
+    public void PulseUserId_ReturnsValue_WhenValid()
     {
         var id = Guid.NewGuid();
-        var user = CreateUser(new Claim("sub", id.ToString()));
+        var user = CreateUser(new Claim("pulse_user_id", id.ToString()));
 
-        Assert.Equal(id, user.KeycloakUserId);
+        Assert.Equal(id, user.PulseUserId);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class CurrentUserTests
     [Fact]
     public void UserName_Throws_WhenClaimWhitespace()
     {
-        var user = CreateUser(new Claim("preferred_username", "   "));
+        var user = CreateUser(new Claim("user_name", "   "));
 
         Assert.Throws<ForbiddenException>(() => user.UserName);
     }
@@ -97,7 +97,7 @@ public sealed class CurrentUserTests
     [Fact]
     public void UserName_ReturnsValue_WhenValid()
     {
-        var user = CreateUser(new Claim("preferred_username", "alice"));
+        var user = CreateUser(new Claim("user_name", "alice"));
 
         Assert.Equal("alice", user.UserName);
     }

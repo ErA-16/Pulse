@@ -80,7 +80,7 @@ public sealed class ProtocolAdversarialTests : IAsyncLifetime
         };
         using var client = factory.CreateClient();
         var large = new string('a', 1_100_000);
-        var content = new StringContent($"{{\"hospitalName\":\"{large}\",\"email\":\"a@b.com\",\"password\":\"Password1!\"}}", Encoding.UTF8, "application/json");
+        var content = new StringContent($"{{\"hospitalName\":\"{large}\",\"email\":\"a@b.com\",\"password\":\"Valid!Password1\"}}", Encoding.UTF8, "application/json");
         var response = await client.PostAsync("/api/v1/auth/signup", content);
 
         Assert.True(
@@ -118,7 +118,7 @@ public sealed class ProtocolAdversarialTests : IAsyncLifetime
 
                         options.AddPolicy("order-status", httpContext =>
                             RateLimitPartition.GetFixedWindowLimiter(
-                                httpContext.User.FindFirstValue("sub")
+                                httpContext.User.FindFirstValue("pulse_user_id")
                                     ?? httpContext.Connection.RemoteIpAddress?.ToString()
                                     ?? "unknown",
                                 _ => new FixedWindowRateLimiterOptions

@@ -1,6 +1,6 @@
-import { getAccessToken } from '../auth/keycloak'
 import type { ApiErrorBody, SignupRequest, SignupResponse } from '../types/api'
 import { apiBaseUrl } from './base'
+import { clearCsrfToken, getCsrfToken } from './csrf'
 
 export class ApiError extends Error {
   readonly status: number
@@ -22,6 +22,36 @@ export interface SignupErrors {
   password?: string
 }
 
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
+}
+
+function isUnsafeMethod(init: RequestInit): boolean {
+  const method = (init.method ?? 'GET').toUpperCase()
+  return method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && method !== 'TRACE'
+}
+
+export function hasRepeatedPasswordCharacters(password: string): boolean {
+  return /(.)\1{2,}/.test(password)
+}
+
+export function hasSequentialPasswordCharacters(password: string): boolean {
+  for (let index = 0; index <= password.length - 3; index += 1) {
+    const first = password.charCodeAt(index)
+    const second = password.charCodeAt(index + 1)
+    const third = password.charCodeAt(index + 2)
+    const step = second - first
+
+    if ((step === 1 || step === -1) && third - second === step) {
+      return true
+    }
+  }
+
+  return false
+}
+
 export function validateSignupInput(input: SignupRequest): SignupErrors {
   const errors: SignupErrors = {}
   const hospitalName = input.hospitalName.trim()
@@ -35,22 +65,12 @@ export function validateSignupInput(input: SignupRequest): SignupErrors {
     errors.email = 'Enter a valid email address.'
   }
 
-  if (input.password.length < 8 || input.password.length > 128) {
-    errors.password = 'Use a password between 8 and 128 characters.'
-  } else {
-    const missing: string[] = []
-
-    if (!/[A-Z]/.test(input.password)) {
-      missing.push('an uppercase letter')
-    }
-
-    if (!/[^A-Za-z0-9]/.test(input.password)) {
-      missing.push('a symbol')
-    }
-
-    if (missing.length > 0) {
-      errors.password = `Add ${missing.join(' and ')}.`
-    }
+  if (input.password.length < 15 || input.password.length > 72) {
+    errors.password = 'Use a password between 15 and 72 characters.'
+  } else if (hasRepeatedPasswordCharacters(input.password)) {
+    errors.password = 'Avoid 3 or more repeated characters.'
+  } else if (hasSequentialPasswordCharacters(input.password)) {
+    errors.password = 'Avoid 3 or more sequential characters.'
   }
 
   return errors
@@ -84,14 +104,20 @@ export function errorMessage(error: unknown): string {
     return 'Pulse is taking too long to respond. Please try again.'
   }
 
-  if (error instanceof Error && error.message === 'SIGN_IN_EXPIRED') {
-    return 'Your session ended. Sign in again.'
+  if (error instanceof Error && error.message === 'CSRF_UNAVAILABLE') {
+    return 'We could not verify this page. Refresh the page and try again.'
   }
 
   return 'We could not complete that. Please try again.'
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}, timeoutMs = 15000): Promise<T> {
+async function performRequest<T>(
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+  allowCsrfRetry: boolean,
+  forceCsrfToken: boolean,
+): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
 
@@ -99,10 +125,8 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, timeou
     headers.set('Content-Type', 'application/json')
   }
 
-  const token = await getAccessToken()
-
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`)
+  if (isUnsafeMethod(init)) {
+    headers.set('X-CSRF-Token', await getCsrfToken(forceCsrfToken))
   }
 
   const url = `${apiBaseUrl}${path.startsWith('/') ? path : `/${path}`}`
@@ -112,6 +136,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, timeou
     response = await fetch(url, {
       ...init,
       headers,
+      credentials: 'include',
       signal: init.signal ?? AbortSignal.timeout(timeoutMs),
     })
   } catch (error) {
@@ -141,6 +166,15 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, timeou
       }
     }
 
+    if (response.status === 403 && body.code === 'CSRF_FAILED' && allowCsrfRetry && isUnsafeMethod(init)) {
+      clearCsrfToken()
+      return performRequest<T>(path, init, timeoutMs, false, true)
+    }
+
+    if (response.status === 401) {
+      unauthorizedHandler?.()
+    }
+
     throw new ApiError(response.status, body)
   }
 
@@ -154,6 +188,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, timeou
   }
 
   return JSON.parse(text) as T
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}, timeoutMs = 15000): Promise<T> {
+  return performRequest<T>(path, init, timeoutMs, true, false)
 }
 
 export async function signup(request: SignupRequest): Promise<SignupResponse> {

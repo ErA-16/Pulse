@@ -50,7 +50,7 @@ internal static class TestConfig
             throw new InvalidOperationException("The test database must not be the same host and database as the dev connection.");
         }
 
-        return testConnection;
+        return testBuilder.ConnectionString;
     }
 
     private static string GetSecretsPath(string secretsId)

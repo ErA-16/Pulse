@@ -169,4 +169,36 @@ test.describe('A - Access, session, and roles', () => {
     await page.goto('/app')
     await expect(page.getByRole('heading', { name: 'Hospital access required' })).toBeVisible()
   })
+
+  test('A21 admin session sees the sign-in form and can sign out', async ({ page }) => {
+    await page.route('**/api/v1/auth/logout', (route) => route.fulfill({ status: 204 }))
+    await installSession(page, { role: 'admin' })
+    await page.goto('/signin')
+
+    await expect(page.getByRole('heading', { name: 'Sign in to Pulse' })).toBeVisible()
+    await expect(page.getByText('This account cannot open the hospital area. Sign out to use a hospital account.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Sign out' }).click()
+
+    await expect(page).toHaveURL(/\/signin$/)
+    await expect(readStoredTokens(page)).resolves.toBeNull()
+  })
+
+  test('A22 admin can sign out from the blocked hospital page', async ({ page }) => {
+    await page.route('**/api/v1/auth/logout', (route) => route.fulfill({ status: 204 }))
+    await installSession(page, { role: 'admin' })
+    await page.goto('/app')
+
+    await expect(page.getByRole('heading', { name: 'Hospital access required' })).toBeVisible()
+    await page.getByRole('button', { name: 'Sign out' }).click()
+
+    await expect(page).toHaveURL(/\/signin$/)
+    await expect(readStoredTokens(page)).resolves.toBeNull()
+  })
+
+  test('A23 hospital session leaves the sign-in page', async ({ page }) => {
+    await installSession(page, { role: 'hospital', hospitalId: hospitalHospitalId })
+    await page.goto('/signin')
+    await expect(page).toHaveURL(/\/app$/)
+  })
 })

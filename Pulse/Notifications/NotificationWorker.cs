@@ -112,6 +112,22 @@ public sealed class NotificationWorker(
                 var utcNow = timeProvider.GetUtcNow();
                 var drafts = await BuildDraftsAsync(db, message, cancellationToken);
 
+                if (drafts.Count == 0)
+                {
+                    logger.LogDebug(
+                        "No notification drafts were created for outbox event {EventName} ({MessageId}).",
+                        message.EventName,
+                        message.Id);
+                }
+                else
+                {
+                    logger.LogInformation(
+                        "Created {Count} notifications for outbox event {EventName} ({MessageId}).",
+                        drafts.Count,
+                        message.EventName,
+                        message.Id);
+                }
+
                 foreach (var draft in drafts)
                 {
                     db.Notifications.Add(ToNotification(draft, message, utcNow, emailSettings.Enabled));

@@ -14,7 +14,7 @@ public sealed class OffersController(OfferService offers, CurrentUser user) : Co
     [EnableRateLimiting("offer-response")]
     public async Task<IActionResult> Accept(Guid id, CancellationToken cancellationToken)
     {
-        var response = await offers.AcceptAsync(user.KeycloakUserId, user.UserName, id, cancellationToken);
+        var response = await offers.AcceptAsync(user.PulseUserId, user.UserName, id, cancellationToken);
         return Ok(response);
     }
 
@@ -23,7 +23,7 @@ public sealed class OffersController(OfferService offers, CurrentUser user) : Co
     [EnableRateLimiting("offer-response")]
     public async Task<IActionResult> Decline(Guid id, CancellationToken cancellationToken)
     {
-        var response = await offers.DeclineAsync(user.KeycloakUserId, id, cancellationToken);
+        var response = await offers.DeclineAsync(user.PulseUserId, id, cancellationToken);
         return Ok(response);
     }
 
@@ -32,7 +32,7 @@ public sealed class OffersController(OfferService offers, CurrentUser user) : Co
     [EnableRateLimiting("offer-current")]
     public async Task<IActionResult> Current(CancellationToken cancellationToken)
     {
-        var response = await offers.GetCurrentAsync(user.KeycloakUserId, cancellationToken);
+        var response = await offers.GetCurrentAsync(user.PulseUserId, cancellationToken);
 
         if (response is null)
         {

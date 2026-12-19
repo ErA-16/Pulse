@@ -14,6 +14,8 @@ public sealed class DemoRiderSimulationWorker(
     TimeProvider timeProvider,
     ILogger<DemoRiderSimulationWorker> logger) : BackgroundService
 {
+    private bool _missingRidersLogged;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
@@ -64,9 +66,18 @@ public sealed class DemoRiderSimulationWorker(
             var demoRiders = await LoadDemoRidersAsync(demoEmails, cancellationToken);
             if (demoRiders.Count == 0)
             {
+                if (!_missingRidersLogged)
+                {
+                    logger.LogWarning(
+                        "Demo rider simulation found none of the {ConfiguredCount} configured demo riders. Open offers will not be accepted.",
+                        demoEmails.Count);
+                    _missingRidersLogged = true;
+                }
+
                 return;
             }
 
+            _missingRidersLogged = false;
             await AcceptOffersAsync(demoRiders, settings, utcNow, cancellationToken);
             await AdvanceOrdersAsync(demoRiders, settings, utcNow, cancellationToken);
         }
@@ -87,7 +98,7 @@ public sealed class DemoRiderSimulationWorker(
 
         return await db.Riders.AsNoTracking()
             .Where(r => r.Email != null && demoEmails.Contains(r.Email))
-            .Select(r => new DemoRider(r.Id, r.KeycloakUserId, r.Email!))
+            .Select(r => new DemoRider(r.Id, r.Email!))
             .ToListAsync(cancellationToken);
     }
 
@@ -127,7 +138,8 @@ public sealed class DemoRiderSimulationWorker(
             {
                 using var itemScope = scopeFactory.CreateScope();
                 var offerService = itemScope.ServiceProvider.GetRequiredService<OfferService>();
-                await offerService.AcceptAsync(rider.KeycloakUserId, "simulation", offer.Id, cancellationToken);
+                await offerService.AcceptAsync(rider.Id, "simulation", offer.Id, cancellationToken);
+                logger.LogInformation("Demo rider simulation accepted offer {OfferId}.", offer.Id);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -218,21 +230,21 @@ public sealed class DemoRiderSimulationWorker(
         switch (order.Status)
         {
             case OrderStatus.Accepted:
-                await UpdateLocationAsync(rider.KeycloakUserId, order.PickupLatitude, order.PickupLongitude, cancellationToken);
+                await UpdateLocationAsync(rider.Id, order.PickupLatitude, order.PickupLongitude, cancellationToken);
                 if (order.AcceptedAt is not null
                     && utcNow >= order.AcceptedAt.Value.AddSeconds(settings.PickupDelaySeconds))
                 {
-                    await UpdateStatusAsync(rider.KeycloakUserId, order.Id, OrderStatus.PickedUp, cancellationToken);
+                    await UpdateStatusAsync(rider.Id, order.Id, OrderStatus.PickedUp, cancellationToken);
                 }
                 break;
 
             case OrderStatus.PickedUp:
-                await UpdateLocationAsync(rider.KeycloakUserId, order.PickupLatitude, order.PickupLongitude, cancellationToken);
+                await UpdateLocationAsync(rider.Id, order.PickupLatitude, order.PickupLongitude, cancellationToken);
                 if (order.PickedUpAt is not null
                     && utcNow >= order.PickedUpAt.Value.AddSeconds(settings.InTransitDelaySeconds))
                 {
-                    await ReportTemperatureAsync(rider.KeycloakUserId, order.Id, GetDemoTemperature(order.Id), $"demo-{order.Id:N}", cancellationToken);
-                    await UpdateStatusAsync(rider.KeycloakUserId, order.Id, OrderStatus.InTransit, cancellationToken);
+                    await ReportTemperatureAsync(rider.Id, order.Id, GetDemoTemperature(order.Id), $"demo-{order.Id:N}", cancellationToken);
+                    await UpdateStatusAsync(rider.Id, order.Id, OrderStatus.InTransit, cancellationToken);
                 }
                 break;
 
@@ -243,12 +255,12 @@ public sealed class DemoRiderSimulationWorker(
                 }
 
                 var (latitude, longitude) = Interpolate(order, settings, utcNow);
-                await UpdateLocationAsync(rider.KeycloakUserId, latitude, longitude, cancellationToken);
+                await UpdateLocationAsync(rider.Id, latitude, longitude, cancellationToken);
 
                 if (utcNow >= order.InTransitAt.Value.AddSeconds(settings.DeliveredDelaySeconds))
                 {
-                    await UpdateLocationAsync(rider.KeycloakUserId, order.DropoffLatitude, order.DropoffLongitude, cancellationToken);
-                    await UpdateStatusAsync(rider.KeycloakUserId, order.Id, OrderStatus.Delivered, cancellationToken);
+                    await UpdateLocationAsync(rider.Id, order.DropoffLatitude, order.DropoffLongitude, cancellationToken);
+                    await UpdateStatusAsync(rider.Id, order.Id, OrderStatus.Delivered, cancellationToken);
                 }
                 break;
         }
@@ -266,13 +278,13 @@ public sealed class DemoRiderSimulationWorker(
         return (latitude, longitude);
     }
 
-    private async Task UpdateLocationAsync(Guid keycloakUserId, double latitude, double longitude, CancellationToken cancellationToken)
+    private async Task UpdateLocationAsync(Guid riderId, double latitude, double longitude, CancellationToken cancellationToken)
     {
         try
         {
             using var scope = scopeFactory.CreateScope();
             var riders = scope.ServiceProvider.GetRequiredService<RiderService>();
-            await riders.UpdateLocationAsync(keycloakUserId, latitude, longitude, cancellationToken);
+            await riders.UpdateLocationAsync(riderId, latitude, longitude, cancellationToken);
         }
         catch (ConflictException)
         {
@@ -283,7 +295,7 @@ public sealed class DemoRiderSimulationWorker(
     }
 
     private async Task ReportTemperatureAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         Guid orderId,
         decimal temperatureC,
         string readingId,
@@ -292,7 +304,7 @@ public sealed class DemoRiderSimulationWorker(
         using var scope = scopeFactory.CreateScope();
         var orders = scope.ServiceProvider.GetRequiredService<OrdersService>();
         await orders.ReportTemperatureAsync(
-            keycloakUserId,
+            riderId,
             orderId,
             new ReportTemperatureRequest(temperatureC, readingId),
             cancellationToken);
@@ -303,12 +315,12 @@ public sealed class DemoRiderSimulationWorker(
         return orderId.ToString("N")[0] % 5 == 0 ? 9.4m : 4.5m;
     }
 
-    private async Task UpdateStatusAsync(Guid keycloakUserId, Guid orderId, OrderStatus status, CancellationToken cancellationToken)
+    private async Task UpdateStatusAsync(Guid riderId, Guid orderId, OrderStatus status, CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
         var orders = scope.ServiceProvider.GetRequiredService<OrdersService>();
         await orders.UpdateStatusAsync(
-            keycloakUserId,
+            riderId,
             "simulation",
             orderId,
             new UpdateOrderStatusRequest(status, null),
@@ -316,7 +328,7 @@ public sealed class DemoRiderSimulationWorker(
     }
 
 
-    private sealed record DemoRider(Guid Id, Guid KeycloakUserId, string Email);
+    private sealed record DemoRider(Guid Id, string Email);
 
     private sealed record SimulationOrder(
         Guid Id,

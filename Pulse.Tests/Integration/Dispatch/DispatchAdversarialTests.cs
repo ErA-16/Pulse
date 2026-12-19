@@ -33,10 +33,10 @@ public sealed class DispatchAdversarialTests : IAsyncLifetime
         await _factory.DisposeAsync();
     }
 
-    private static void AuthRider(HttpClient client, Guid keycloakUserId, string user = "rider-user")
+    private static void AuthRider(HttpClient client, Guid pulseUserId, string user = "rider-user")
     {
         client.DefaultRequestHeaders.Add("X-Test-Authenticated", "true");
-        client.DefaultRequestHeaders.Add("X-Test-Sub", keycloakUserId.ToString());
+        client.DefaultRequestHeaders.Add("X-Test-Sub", pulseUserId.ToString());
         client.DefaultRequestHeaders.Add("X-Test-User", user);
         client.DefaultRequestHeaders.Add("X-Test-Roles", "rider");
     }
@@ -103,7 +103,7 @@ public sealed class DispatchAdversarialTests : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync("UPDATE offers SET \"CreatedAt\" = '1999-01-01T00:00:00Z'::timestamptz, \"ExpiresAt\" = '2000-01-01T00:00:00Z'::timestamptz WHERE \"Id\" = {0}", offer.Id);
         }
         using var client = _factory.CreateClient();
-        AuthRider(client, rider.KeycloakUserId);
+        AuthRider(client, rider.Id);
         var response = await client.PostAsync($"/api/v1/offers/{offer.Id}/accept", null);
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.Conflict, "OFFER_EXPIRED");
     }
@@ -113,7 +113,7 @@ public sealed class DispatchAdversarialTests : IAsyncLifetime
     {
         var (_, rider, offer) = await SeedOfferedOrderAsync(offerStatus: OfferStatus.Declined);
         using var client = _factory.CreateClient();
-        AuthRider(client, rider.KeycloakUserId);
+        AuthRider(client, rider.Id);
         var response = await client.PostAsync($"/api/v1/offers/{offer.Id}/accept", null);
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.Conflict, "OFFER_NOT_OPEN");
     }
@@ -139,7 +139,7 @@ public sealed class DispatchAdversarialTests : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync("UPDATE offers SET \"CreatedAt\" = '1999-01-01T00:00:00Z'::timestamptz, \"ExpiresAt\" = '2000-01-01T00:00:00Z'::timestamptz WHERE \"Id\" = {0}", offer.Id);
         }
         using var client = _factory.CreateClient();
-        AuthRider(client, rider.KeycloakUserId);
+        AuthRider(client, rider.Id);
         var response = await client.PostAsync($"/api/v1/offers/{offer.Id}/decline", null);
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.Conflict, "OFFER_EXPIRED");
     }
@@ -194,7 +194,7 @@ public sealed class DispatchAdversarialTests : IAsyncLifetime
             await TestData.SeedOrderAsync(db, hospital.Id, hs.Id, ps.Id, status: OrderStatus.Accepted, assignedRiderId: rider.Id);
         }
         using var client = _factory.CreateClient();
-        AuthRider(client, rider.KeycloakUserId);
+        AuthRider(client, rider.Id);
         var response = await client.PostAsync($"/api/v1/offers/{offer.Id}/accept", null);
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.Conflict, "RIDER_BUSY");
     }

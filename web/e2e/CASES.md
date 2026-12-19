@@ -57,8 +57,8 @@ B takes about 4.5 minutes because the real login and signup rate limits are kept
 | B11 | Hospital name exceeds 200 characters | None | POST signup with 201-character name | 400 validation problem | API | `AuthTests.Signup_HospitalNameTooLong_ReturnsValidationError` |
 | B12 | Signup email is malformed | None | POST signup with `bad@@pulse.local` | 400 validation problem | API | `AuthTests.Signup_InvalidEmail_ReturnsValidationError` |
 | B13 | Signup email exceeds 256 characters | None | POST signup with 257-character email | 400 validation problem | API | `AuthTests.Signup_EmailTooLong_ReturnsValidationError` |
-| B14 | Signup password is shorter than 8 characters | None | POST signup with 7-character password | 400 validation problem | API | `AuthTests.Signup_ShortPassword_ReturnsValidationError` |
-| B15 | Signup password exceeds 128 characters | None | POST signup with 129-character password | 400 validation problem | API | None |
+| B14 | Signup password is shorter than 15 characters | None | POST signup with 14-character password | 400 validation problem | API | `AuthTests.Signup_PasswordTooShort_ReturnsValidationError` |
+| B15 | Signup password exceeds 72 characters | None | POST signup with 73-character password | 400 validation problem | API | None |
 | B16 | Signup duplicate database email is rejected | Existing `H` email | POST signup with `H` email | 409 `ACCOUNT_EXISTS`; no second hospital row | API | `AuthTests.Signup_DuplicateEmailInDb_ReturnsConflictAndCallsNoKeycloak` |
 | B17 | Signup survives Keycloak being unavailable | Covered by the .NET integration test; no E2E fault fixture | POST signup with fresh email | 503 `SIGNUP_UNAVAILABLE`; no hospital row remains | Existing .NET | `AuthTests.Signup_KeycloakUnavailable_Returns503AndRemovesHospitalRow` |
 | B18 | Signup rolls back when Keycloak already has the email | Keycloak-only user with email not in hospital table | POST signup with that email | 409 `ACCOUNT_EXISTS`; hospital row removed | API | `AuthTests.Signup_KeycloakConflict_ReturnsConflictAndRemovesHospitalRow` |

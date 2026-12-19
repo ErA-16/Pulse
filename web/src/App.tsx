@@ -5,6 +5,7 @@ import { AppShell } from './components/AppShell'
 import { LandingPage } from './pages/LandingPage'
 import { SignupPage } from './pages/SignupPage'
 import { SigninPage } from './pages/SigninPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { SitePage } from './pages/SitePage'
@@ -21,6 +22,7 @@ export function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/signin" element={<SigninPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/app" element={<AppShell />}>

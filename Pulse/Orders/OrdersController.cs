@@ -147,7 +147,7 @@ public sealed class OrdersController(
         [FromBody] UpdateOrderStatusRequest request,
         CancellationToken cancellationToken)
     {
-        var response = await orders.UpdateStatusAsync(user.KeycloakUserId, user.UserName, id, request, cancellationToken);
+        var response = await orders.UpdateStatusAsync(user.PulseUserId, user.UserName, id, request, cancellationToken);
         return Ok(response);
     }
 
@@ -159,7 +159,7 @@ public sealed class OrdersController(
         [FromBody] ReportTemperatureRequest request,
         CancellationToken cancellationToken)
     {
-        var response = await orders.ReportTemperatureAsync(user.KeycloakUserId, id, request, cancellationToken);
+        var response = await orders.ReportTemperatureAsync(user.PulseUserId, id, request, cancellationToken);
         return Ok(response);
     }
 

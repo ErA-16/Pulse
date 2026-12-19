@@ -88,6 +88,44 @@ namespace Pulse.Migrations
                     b.ToTable("audit_events", (string)null);
                 });
 
+            modelBuilder.Entity("Pulse.Auth.AuthSession", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<byte[]>("Ticket")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_auth_sessions_expires_at");
+
+                    b.HasIndex("LastSeenAt")
+                        .HasDatabaseName("ix_auth_sessions_last_seen_at");
+
+                    b.HasIndex("Subject")
+                        .HasDatabaseName("ix_auth_sessions_subject");
+
+                    b.ToTable("auth_sessions", (string)null);
+                });
+
             modelBuilder.Entity("Pulse.Auth.Hospital", b =>
                 {
                     b.Property<Guid>("Id")
@@ -201,6 +239,11 @@ namespace Pulse.Migrations
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("Pending");
 
+                    b.Property<string>("Auth0UserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamptz");
 
@@ -216,9 +259,6 @@ namespace Pulse.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
-
-                    b.Property<Guid>("KeycloakUserId")
-                        .HasColumnType("uuid");
 
                     b.Property<double?>("LastLatitude")
                         .HasColumnType("double precision");
@@ -253,14 +293,14 @@ namespace Pulse.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Auth0UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_riders_auth0_user_id");
+
                     b.HasIndex("Email")
                         .IsUnique()
                         .HasDatabaseName("ux_riders_email")
                         .HasFilter("\"Email\" IS NOT NULL");
-
-                    b.HasIndex("KeycloakUserId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_riders_keycloak_user_id");
 
                     b.HasIndex("PhoneNumber")
                         .IsUnique()

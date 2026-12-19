@@ -20,6 +20,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public const string TemperatureReadingIndexName = "ux_temperature_readings_reading_id";
 
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
     public DbSet<Hospital> Hospitals => Set<Hospital>();
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<Order> Orders => Set<Order>();

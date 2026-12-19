@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -18,21 +19,31 @@ public sealed class PulseWebAppFactory : WebApplicationFactory<Program>
 
     public IReadOnlyDictionary<string, string?> ExtraSettings { get; init; } = new Dictionary<string, string?>();
 
-    public FakeKeycloakState KeycloakState { get; init; } = new();
+    public FakeAuth0State Auth0State { get; init; } = new();
 
     public FakeResendState ResendState { get; init; } = new();
 
-    public Func<HttpMessageHandler>? KeycloakHandlerFactory { get; init; }
+    public Func<HttpMessageHandler>? Auth0HandlerFactory { get; init; }
 
     public Func<HttpMessageHandler>? EmailHandlerFactory { get; init; }
 
     public string EnvironmentName { get; init; } = "Development";
+
+    public bool UseTestAuthentication { get; init; } = true;
 
     public Action<IWebHostBuilder>? ConfigureWebHostAction { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(EnvironmentName);
+
+        foreach (var setting in ExtraSettings)
+        {
+            if (setting.Value is not null)
+            {
+                builder.UseSetting(setting.Key, setting.Value);
+            }
+        }
 
         var testConnection = TestConfig.GetTestConnectionString();
         builder.UseSetting("ConnectionStrings:DefaultConnection", testConnection);
@@ -42,11 +53,16 @@ public sealed class PulseWebAppFactory : WebApplicationFactory<Program>
             var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = testConnection,
-                ["Keycloak:Authority"] = "https://keycloak.test/realms/pulse",
-                ["Keycloak:Audience"] = "pulse-api",
-                ["Keycloak:RequireHttpsMetadata"] = "false",
-                ["Keycloak:AdminClientId"] = "test-admin",
-                ["Keycloak:AdminClientSecret"] = "test-secret",
+                ["Auth0:Authority"] = "https://auth0.test/",
+                ["Auth0:Audience"] = "https://pulse-api",
+                ["Auth0:RequireHttpsMetadata"] = "false",
+                ["Auth0:ClientId"] = "test-client",
+                ["Auth0:ClientSecret"] = "test-client-secret",
+                ["Auth0:ManagementClientId"] = "test-management-client",
+                ["Auth0:ManagementClientSecret"] = "test-management-secret",
+                ["Auth0:Connection"] = "Username-Password-Authentication",
+                ["AuthSession:CsrfEnabled"] = "false",
+                ["AuthSession:CleanupIntervalMinutes"] = "60",
                 ["Demo:Enabled"] = "false",
                 ["Demo:SeedRiders"] = "false",
                 ["Demo:AllowRiderSignup"] = "false",
@@ -57,6 +73,8 @@ public sealed class PulseWebAppFactory : WebApplicationFactory<Program>
                 ["Kafka:Enabled"] = "false",
                 ["RateLimiting:Signup:PermitLimit"] = "1000",
                 ["RateLimiting:Signup:WindowSeconds"] = "60",
+                ["RateLimiting:ForgotPassword:PermitLimit"] = "1000",
+                ["RateLimiting:ForgotPassword:WindowSeconds"] = "60",
                 ["RateLimiting:RiderSignup:PermitLimit"] = "1000",
                 ["RateLimiting:RiderSignup:WindowSeconds"] = "60",
                 ["RateLimiting:CreateOrder:PermitLimit"] = "1000",
@@ -79,10 +97,6 @@ public sealed class PulseWebAppFactory : WebApplicationFactory<Program>
             foreach (var setting in ExtraSettings)
             {
                 settings[setting.Key] = setting.Value;
-                if (setting.Value is not null)
-                {
-                    builder.UseSetting(setting.Key, setting.Value);
-                }
             }
 
             config.AddInMemoryCollection(settings);
@@ -90,21 +104,31 @@ public sealed class PulseWebAppFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            services.AddAuthentication(options =>
+            if (UseTestAuthentication)
             {
-                options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
-                options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
-                options.DefaultScheme = TestAuthHandler.SchemeName;
-            }).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+                services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+                    options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+                    options.DefaultScheme = TestAuthHandler.SchemeName;
+                }).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+            }
 
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(TimeProvider);
 
-            services.RemoveAll<KeycloakAdminClient>();
-            services.AddScoped(sp => new KeycloakAdminClient(
-                new HttpClient(KeycloakHandlerFactory?.Invoke() ?? new FakeKeycloakHandler(KeycloakState)),
+            services.RemoveAll<Auth0AdminClient>();
+            services.AddScoped(sp => new Auth0AdminClient(
+                new HttpClient(Auth0HandlerFactory?.Invoke() ?? new FakeAuth0Handler(Auth0State)),
                 sp.GetRequiredService<IConfiguration>(),
-                sp.GetRequiredService<ILogger<KeycloakAdminClient>>()));
+                sp.GetRequiredService<IMemoryCache>(),
+                sp.GetRequiredService<ILogger<Auth0AdminClient>>()));
+
+            services.RemoveAll<LoginService>();
+            services.AddScoped(sp => new LoginService(
+                new HttpClient(Auth0HandlerFactory?.Invoke() ?? new FakeAuth0Handler(Auth0State)),
+                sp.GetRequiredService<IConfiguration>(),
+                sp.GetRequiredService<ILogger<LoginService>>()));
 
             services.RemoveAll<ResendEmailSender>();
             services.AddScoped(sp => new ResendEmailSender(

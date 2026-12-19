@@ -5,7 +5,7 @@ namespace Pulse.Dispatch;
 public sealed class Rider
 {
     public Guid Id { get; set; }
-    public Guid KeycloakUserId { get; set; }
+    public string Auth0UserId { get; set; } = null!;
     public string? Email { get; set; }
     public string? DisplayName { get; set; }
     public string PhoneNumber { get; set; } = null!;

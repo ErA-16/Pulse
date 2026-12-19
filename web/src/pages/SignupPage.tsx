@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { errorMessage, signup, validateSignupInput } from '../api/client'
+import {
+  errorMessage,
+  hasRepeatedPasswordCharacters,
+  hasSequentialPasswordCharacters,
+  signup,
+  validateSignupInput,
+} from '../api/client'
 import type { SignupRequest } from '../types/api'
 
 type SignupFormErrors = Partial<Record<keyof SignupRequest | 'confirmPassword', string>>
@@ -27,9 +33,9 @@ export function SignupPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const passwordChecks = [
-    { label: '8 to 128 characters', met: form.password.length >= 8 && form.password.length <= 128 },
-    { label: 'At least one uppercase letter', met: /[A-Z]/.test(form.password) },
-    { label: 'At least one symbol', met: /[^A-Za-z0-9]/.test(form.password) },
+    { label: '15 to 72 characters', met: form.password.length >= 15 && form.password.length <= 72 },
+    { label: 'No 3+ repeated characters', met: form.password.length > 0 && !hasRepeatedPasswordCharacters(form.password) },
+    { label: 'No 3+ sequential characters', met: form.password.length > 0 && !hasSequentialPasswordCharacters(form.password) },
   ]
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -128,7 +134,7 @@ export function SignupPage() {
             </div>
             <h2 className="mt-5 font-display text-4xl font-semibold tracking-tight">Start with the hospital.</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              We will use these details to create your hospital account. Use 8 to 128 characters, including one uppercase letter and one symbol.
+              We will use these details to create your hospital account. Use 15 to 72 characters and avoid three or more repeated or sequential characters.
             </p>
 
             <form className="mt-7 space-y-5" onSubmit={(event) => void handleSubmit(event)} noValidate>
@@ -170,7 +176,7 @@ export function SignupPage() {
                     id="password"
                     className="field pr-12"
                     type={showPassword ? 'text' : 'password'}
-                    maxLength={128}
+                    maxLength={72}
                     value={form.password}
                     onChange={(event) => setForm({ ...form, password: event.target.value })}
                     aria-describedby="password-requirements"
@@ -205,7 +211,7 @@ export function SignupPage() {
                     id="confirmPassword"
                     className="field pr-12"
                     type={showConfirmPassword ? 'text' : 'password'}
-                    maxLength={128}
+                    maxLength={72}
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
                     aria-invalid={Boolean(errors.confirmPassword)}

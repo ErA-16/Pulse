@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 
 export function ProtectedRoute() {
-  const { session } = useAuth()
+  const { session, signOut } = useAuth()
   const location = useLocation()
 
   if (!session.initialized) {
@@ -28,6 +28,13 @@ export function ProtectedRoute() {
           <p className="mt-2 text-sm text-muted">
             This area is for verified hospital accounts. Sign in with a hospital account to continue.
           </p>
+          <button
+            className="button-secondary mt-5 px-4 py-2"
+            type="button"
+            onClick={() => void signOut()}
+          >
+            Sign out
+          </button>
         </div>
       </main>
     )

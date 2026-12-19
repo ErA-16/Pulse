@@ -32,12 +32,12 @@ public sealed class TestAuthHandler(
 
         if (Request.Headers.TryGetValue("X-Test-Sub", out var sub) && !string.IsNullOrWhiteSpace(sub))
         {
-            claims.Add(new Claim("sub", sub.ToString()));
+            claims.Add(new Claim("pulse_user_id", sub.ToString()));
         }
 
         if (Request.Headers.TryGetValue("X-Test-User", out var user) && !string.IsNullOrWhiteSpace(user))
         {
-            claims.Add(new Claim("preferred_username", user.ToString()));
+            claims.Add(new Claim("user_name", user.ToString()));
         }
 
         if (Request.Headers.TryGetValue("X-Test-HospitalId", out var hospitalId) && !string.IsNullOrWhiteSpace(hospitalId))
@@ -53,7 +53,7 @@ public sealed class TestAuthHandler(
             }
         }
 
-        var identity = new ClaimsIdentity(claims, SchemeName, "preferred_username", "roles");
+        var identity = new ClaimsIdentity(claims, SchemeName, "user_name", "roles");
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, SchemeName);
         return AuthenticateResult.Success(ticket);

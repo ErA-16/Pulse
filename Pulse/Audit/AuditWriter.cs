@@ -19,7 +19,7 @@ public sealed class AuditWriter(
         {
             OccurredAt = timeProvider.GetUtcNow(),
             ActorType = actorType,
-            ActorId = actorType == AuditActorTypes.Hospital ? user.HospitalId : user.KeycloakUserId,
+            ActorId = actorType == AuditActorTypes.Hospital ? user.HospitalId : user.PulseUserId,
             ActorName = user.UserName,
             Action = action,
             EntityType = entityType,

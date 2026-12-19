@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { consumeSignInNext } from '../auth/keycloak'
+import { consumeSignInNext } from '../auth/session'
 import { useAuth } from '../auth/AuthProvider'
 
 export function AuthCallbackPage() {

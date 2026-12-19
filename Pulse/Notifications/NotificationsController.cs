@@ -55,7 +55,7 @@ public sealed class NotificationsController(
     {
         if (User.IsInRole("rider"))
         {
-            var rider = await riders.GetAsync(user.KeycloakUserId, cancellationToken);
+            var rider = await riders.GetAsync(user.PulseUserId, cancellationToken);
             if (rider.ApprovalStatus != Admin.RiderApprovalStatus.Approved)
             {
                 throw new Common.ForbiddenException("The rider account is not approved.");

@@ -463,3 +463,53 @@ test('H15 browser keeps the list when marking one read fails', async ({ page }) 
   await expect(page.getByText('Could not update notifications')).toBeVisible()
   await expect(page.getByText('E2E notification')).toBeVisible()
 })
+
+test('H16 existing unread notifications do not pop up again after refresh', async ({ page }) => {
+  const oldNotification: NotificationResponse = {
+    ...mockNotification(crypto.randomUUID()),
+    title: 'Old unread notification',
+  }
+  const newNotification: NotificationResponse = {
+    ...mockNotification(crypto.randomUUID()),
+    title: 'New unread notification',
+  }
+  let shellNotifications: NotificationResponse[] = [oldNotification]
+
+  await installSession(page, { role: 'hospital', hospitalId: browserHospitalId })
+  await page.route(/\/api\/v1\/notifications(?:\?.*)?$/, async (route) => {
+    const url = new URL(route.request().url())
+    const isShellPoll =
+      url.searchParams.get('pageSize') === '3' && url.searchParams.get('unreadOnly') === 'true'
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(mockNotificationPage(isShellPoll ? shellNotifications : [])),
+    })
+  })
+
+  const shellPoll = () =>
+    page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return (
+        url.pathname === '/api/v1/notifications' &&
+        url.searchParams.get('pageSize') === '3' &&
+        url.searchParams.get('unreadOnly') === 'true'
+      )
+    })
+
+  const firstPoll = shellPoll()
+  await page.goto('/app/notifications')
+  await firstPoll
+  await expect(page.getByText('Old unread notification')).toHaveCount(0)
+
+  shellNotifications = [newNotification, oldNotification]
+  await expect(page.getByText('New unread notification')).toBeVisible()
+  await expect(page.getByText('Old unread notification')).toHaveCount(0)
+
+  const reloadPoll = shellPoll()
+  await page.reload()
+  await reloadPoll
+  await expect(page.getByText('Old unread notification')).toHaveCount(0)
+  await expect(page.getByText('New unread notification')).toHaveCount(0)
+})

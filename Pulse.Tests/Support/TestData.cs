@@ -62,7 +62,7 @@ public static class TestData
 
     public static async Task<Rider> SeedRiderAsync(
         AppDbContext db,
-        Guid keycloakUserId,
+        Guid pulseUserId,
         Guid? id = null,
         string email = "rider@test.local",
         string? displayName = null,
@@ -76,8 +76,8 @@ public static class TestData
         var isReviewed = approvalStatus != RiderApprovalStatus.Pending;
         var rider = new Rider
         {
-            Id = id ?? Guid.NewGuid(),
-            KeycloakUserId = keycloakUserId,
+            Id = id ?? pulseUserId,
+            Auth0UserId = $"auth0|{pulseUserId:N}",
             Email = email,
             DisplayName = displayName,
             PhoneNumber = phoneNumber,

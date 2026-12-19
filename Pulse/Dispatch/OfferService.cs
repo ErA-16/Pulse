@@ -54,10 +54,10 @@ public sealed class OfferService(
             .Include(o => o.Order).ThenInclude(o => o.DropoffSite);
     }
 
-    private async Task<Rider> GetRiderAsync(Guid keycloakUserId, CancellationToken cancellationToken)
+    private async Task<Rider> GetRiderAsync(Guid riderId, CancellationToken cancellationToken)
     {
         var rider = await db.Riders.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.KeycloakUserId == keycloakUserId, cancellationToken)
+            .FirstOrDefaultAsync(r => r.Id == riderId, cancellationToken)
             ?? throw new ForbiddenException("The rider account is not registered.");
 
         RiderService.EnsureApproved(rider);
@@ -105,12 +105,12 @@ public sealed class OfferService(
     }
 
     public async Task<OfferResponse> AcceptAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         string actor,
         Guid offerId,
         CancellationToken cancellationToken)
     {
-        var rider = await GetRiderAsync(keycloakUserId, cancellationToken);
+        var rider = await GetRiderAsync(riderId, cancellationToken);
         var offer = await OffersWithOrder()
             .FirstOrDefaultAsync(o => o.Id == offerId, cancellationToken);
 
@@ -193,11 +193,11 @@ public sealed class OfferService(
     }
 
     public async Task<OfferResponse> DeclineAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         Guid offerId,
         CancellationToken cancellationToken)
     {
-        var rider = await GetRiderAsync(keycloakUserId, cancellationToken);
+        var rider = await GetRiderAsync(riderId, cancellationToken);
         var offer = await OffersWithOrder()
             .FirstOrDefaultAsync(o => o.Id == offerId, cancellationToken);
 
@@ -260,10 +260,10 @@ public sealed class OfferService(
     }
 
     public async Task<OfferResponse?> GetCurrentAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         CancellationToken cancellationToken)
     {
-        var rider = await GetRiderAsync(keycloakUserId, cancellationToken);
+        var rider = await GetRiderAsync(riderId, cancellationToken);
         var utcNow = timeProvider.GetUtcNow();
 
         var offers = await OffersWithOrder()

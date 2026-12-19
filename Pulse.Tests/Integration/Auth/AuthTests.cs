@@ -38,7 +38,7 @@ public sealed class AuthTests : IAsyncLifetime
 
         await ApiAssert.HasValidationErrorAsync(response, "HospitalName", "Email", "Password");
         Assert.Equal(0, await DbAssert.CountAsync<Hospital>(_database));
-        Assert.Empty(_factory.KeycloakState.Requests);
+        Assert.Empty(_factory.Auth0State.Requests);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "A",
             email = "a@b.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasValidationErrorAsync(response, "HospitalName");
@@ -66,7 +66,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "Good Hospital",
             email = "not-an-email",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasValidationErrorAsync(response, "Email");
@@ -88,7 +88,7 @@ public sealed class AuthTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Signup_DuplicateEmailInDb_ReturnsConflictAndCallsNoKeycloak()
+    public async Task Signup_DuplicateEmailInDb_ReturnsConflictAndCallsNoAuth0()
     {
         await using (var db = DbAssert.CreateContext(_database))
         {
@@ -101,24 +101,24 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "Another Hospital",
             email = "taken@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.Conflict, "ACCOUNT_EXISTS");
         Assert.Equal(1, await DbAssert.CountAsync<Hospital>(_database));
-        Assert.Empty(_factory.KeycloakState.Requests);
+        Assert.Empty(_factory.Auth0State.Requests);
     }
 
     [Fact]
-    public async Task Signup_KeycloakConflict_ReturnsConflictAndRemovesHospitalRow()
+    public async Task Signup_Auth0Conflict_ReturnsConflictAndRemovesHospitalRow()
     {
         await using var factory = new PulseWebAppFactory
         {
-            KeycloakState = { Handler = (req, _) =>
+            Auth0State = { Handler = (req, _) =>
             {
                 var path = req.RequestUri?.AbsolutePath ?? string.Empty;
-                if (req.Method == HttpMethod.Post && path.EndsWith("/protocol/openid-connect/token"))
-                    return Task.FromResult(FakeKeycloakHandler.Json(HttpStatusCode.OK, new { access_token = "t" }));
+                if (req.Method == HttpMethod.Post && path.EndsWith("/oauth/token"))
+                    return Task.FromResult(FakeAuth0Handler.Json(HttpStatusCode.OK, new { access_token = "t" }));
                 if (req.Method == HttpMethod.Post && path.EndsWith("/users"))
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict));
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -130,7 +130,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "Good Hospital",
             email = "new@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.Conflict, "ACCOUNT_EXISTS");
@@ -138,17 +138,19 @@ public sealed class AuthTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Signup_KeycloakWeakPassword_ReturnsBadRequestAndRemovesHospitalRow()
+    public async Task Signup_Auth0WeakPassword_ReturnsBadRequestAndRemovesHospitalRow()
     {
         await using var factory = new PulseWebAppFactory
         {
-            KeycloakState = { Handler = (req, _) =>
+            Auth0State = { Handler = (req, _) =>
             {
                 var path = req.RequestUri?.AbsolutePath ?? string.Empty;
-                if (req.Method == HttpMethod.Post && path.EndsWith("/protocol/openid-connect/token"))
-                    return Task.FromResult(FakeKeycloakHandler.Json(HttpStatusCode.OK, new { access_token = "t" }));
+                if (req.Method == HttpMethod.Post && path.EndsWith("/oauth/token"))
+                    return Task.FromResult(FakeAuth0Handler.Json(HttpStatusCode.OK, new { access_token = "t" }));
                 if (req.Method == HttpMethod.Post && path.EndsWith("/users"))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest));
+                    return Task.FromResult(FakeAuth0Handler.Json(
+                        HttpStatusCode.BadRequest,
+                        new { message = "PasswordStrengthError: Password is too weak" }));
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             }}
         };
@@ -158,7 +160,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "Good Hospital",
             email = "new@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.BadRequest, "WEAK_PASSWORD");
@@ -166,15 +168,45 @@ public sealed class AuthTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Signup_KeycloakUnavailable_Returns503AndRemovesHospitalRow()
+    public async Task Signup_Auth0BadRequestWithoutPasswordError_Returns503AndRemovesHospitalRow()
     {
         await using var factory = new PulseWebAppFactory
         {
-            KeycloakState = { Handler = (req, _) =>
+            Auth0State = { Handler = (req, _) =>
             {
                 var path = req.RequestUri?.AbsolutePath ?? string.Empty;
-                if (req.Method == HttpMethod.Post && path.EndsWith("/protocol/openid-connect/token"))
-                    return Task.FromResult(FakeKeycloakHandler.Json(HttpStatusCode.OK, new { access_token = "t" }));
+                if (req.Method == HttpMethod.Post && path.EndsWith("/oauth/token"))
+                    return Task.FromResult(FakeAuth0Handler.Json(HttpStatusCode.OK, new { access_token = "t" }));
+                if (req.Method == HttpMethod.Post && path.EndsWith("/users"))
+                    return Task.FromResult(FakeAuth0Handler.Json(
+                        HttpStatusCode.BadRequest,
+                        new { message = "The connection does not exist." }));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            }}
+        };
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/auth/signup", new
+        {
+            hospitalName = "Good Hospital",
+            email = "new@test.com",
+            password = "Valid!Password1"
+        });
+
+        await ApiAssert.HasErrorAsync(response, HttpStatusCode.ServiceUnavailable, "AUTH_UNAVAILABLE");
+        Assert.Equal(0, await DbAssert.CountAsync<Hospital>(_database));
+    }
+
+    [Fact]
+    public async Task Signup_Auth0Unavailable_Returns503AndRemovesHospitalRow()
+    {
+        await using var factory = new PulseWebAppFactory
+        {
+            Auth0State = { Handler = (req, _) =>
+            {
+                var path = req.RequestUri?.AbsolutePath ?? string.Empty;
+                if (req.Method == HttpMethod.Post && path.EndsWith("/oauth/token"))
+                    return Task.FromResult(FakeAuth0Handler.Json(HttpStatusCode.OK, new { access_token = "t" }));
                 if (req.Method == HttpMethod.Post && path.EndsWith("/users"))
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -186,15 +218,15 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "Good Hospital",
             email = "new@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
-        await ApiAssert.HasErrorAsync(response, HttpStatusCode.ServiceUnavailable, "SIGNUP_UNAVAILABLE");
+        await ApiAssert.HasErrorAsync(response, HttpStatusCode.ServiceUnavailable, "AUTH_UNAVAILABLE");
         Assert.Equal(0, await DbAssert.CountAsync<Hospital>(_database));
     }
 
     [Fact]
-    public async Task RiderSignup_Disabled_ReturnsNotFoundAndNoKeycloakCall()
+    public async Task RiderSignup_Disabled_ReturnsNotFoundAndNoAuth0Call()
     {
         using var client = _factory.CreateClient();
 
@@ -202,16 +234,16 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "Test Rider",
             email = "rider@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = "08012345678"
         });
 
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.NotFound, "RIDER_SIGNUP_DISABLED");
-        Assert.Empty(_factory.KeycloakState.Requests);
+        Assert.Empty(_factory.Auth0State.Requests);
     }
 
     [Fact]
-    public async Task RiderSignup_DuplicatePhoneInDb_ReturnsConflictWithoutKeycloakCall()
+    public async Task RiderSignup_DuplicatePhoneInDb_ReturnsConflictWithoutAuth0Call()
     {
         await using (var db = DbAssert.CreateContext(_database))
         {
@@ -229,16 +261,16 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "New Rider",
             email = "newrider@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = "08011111111"
         });
 
         await ApiAssert.HasErrorAsync(response, HttpStatusCode.Conflict, "PHONE_NUMBER_ALREADY_REGISTERED");
-        Assert.Empty(factory.KeycloakState.Requests);
+        Assert.Empty(factory.Auth0State.Requests);
     }
 
     [Fact]
-    public async Task RiderSignup_DuplicateEmailInDb_ReturnsAccountExistsAndDeletesKeycloakUser()
+    public async Task RiderSignup_DuplicateEmailInDb_ReturnsAccountExistsAndDeletesAuth0User()
     {
         await using (var db = DbAssert.CreateContext(_database))
         {
@@ -250,16 +282,16 @@ public sealed class AuthTests : IAsyncLifetime
         await using var factory = new PulseWebAppFactory
         {
             ExtraSettings = new Dictionary<string, string?> { ["Demo:AllowRiderSignup"] = "true" },
-            KeycloakState = { Handler = (req, _) =>
+            Auth0State = { Handler = (req, _) =>
             {
                 var path = req.RequestUri?.AbsolutePath ?? string.Empty;
-                if (req.Method == HttpMethod.Post && path.EndsWith("/protocol/openid-connect/token"))
-                    return Task.FromResult(FakeKeycloakHandler.Json(HttpStatusCode.OK, new { access_token = "t" }));
+                if (req.Method == HttpMethod.Post && path.EndsWith("/oauth/token"))
+                    return Task.FromResult(FakeAuth0Handler.Json(HttpStatusCode.OK, new { access_token = "t" }));
                 if (req.Method == HttpMethod.Post && path.EndsWith("/users"))
                 {
-                    var response = new HttpResponseMessage(HttpStatusCode.Created);
-                    response.Headers.Location = new Uri("https://keycloak.test/admin/realms/pulse/users/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
-                    return Task.FromResult(response);
+                    return Task.FromResult(FakeAuth0Handler.Json(
+                        HttpStatusCode.Created,
+                        new { user_id = "auth0|created-rider" }));
                 }
                 if (req.Method == HttpMethod.Delete)
                 {
@@ -275,7 +307,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "Taken Rider",
             email = "taken@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = "08022222222"
         });
 
@@ -297,7 +329,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "Test Rider",
             email = "rider@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = "123"
         });
 
@@ -313,12 +345,12 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "   ",
             email = "owner@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasValidationErrorAsync(response, "HospitalName");
         Assert.Equal(0, await DbAssert.CountAsync<Hospital>(_database));
-        Assert.Empty(_factory.KeycloakState.Requests);
+        Assert.Empty(_factory.Auth0State.Requests);
     }
 
     [Fact]
@@ -330,7 +362,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = new string('A', 201),
             email = "owner@test.com",
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasValidationErrorAsync(response, "HospitalName");
@@ -345,7 +377,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "Good Hospital",
             email = "owner@test.com",
-            password = "Pass1!A"
+            password = "Valid!Password"
         });
 
         await ApiAssert.HasValidationErrorAsync(response, "Password");
@@ -361,7 +393,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             hospitalName = "Good Hospital",
             email,
-            password = "Password1!"
+            password = "Valid!Password1"
         });
 
         await ApiAssert.HasValidationErrorAsync(response, "Email");
@@ -380,7 +412,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "Test Rider",
             email = "rider@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = "       "
         });
 
@@ -400,7 +432,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "Test Rider",
             email = "rider@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = new string('1', 33)
         });
 
@@ -408,16 +440,16 @@ public sealed class AuthTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RiderSignup_KeycloakConflict_ReturnsConflictAndNoRiderRow()
+    public async Task RiderSignup_Auth0Conflict_ReturnsConflictAndNoRiderRow()
     {
         await using var factory = new PulseWebAppFactory
         {
             ExtraSettings = new Dictionary<string, string?> { ["Demo:AllowRiderSignup"] = "true" },
-            KeycloakState = { Handler = (req, _) =>
+            Auth0State = { Handler = (req, _) =>
             {
                 var path = req.RequestUri?.AbsolutePath ?? string.Empty;
-                if (req.Method == HttpMethod.Post && path.EndsWith("/protocol/openid-connect/token"))
-                    return Task.FromResult(FakeKeycloakHandler.Json(HttpStatusCode.OK, new { access_token = "t" }));
+                if (req.Method == HttpMethod.Post && path.EndsWith("/oauth/token"))
+                    return Task.FromResult(FakeAuth0Handler.Json(HttpStatusCode.OK, new { access_token = "t" }));
                 if (req.Method == HttpMethod.Post && path.EndsWith("/users"))
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict));
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -429,7 +461,7 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "Test Rider",
             email = "rider@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = "08012345678"
         });
 
@@ -438,16 +470,16 @@ public sealed class AuthTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RiderSignup_KeycloakUnavailable_Returns503AndNoRiderRow()
+    public async Task RiderSignup_Auth0Unavailable_Returns503AndNoRiderRow()
     {
         await using var factory = new PulseWebAppFactory
         {
             ExtraSettings = new Dictionary<string, string?> { ["Demo:AllowRiderSignup"] = "true" },
-            KeycloakState = { Handler = (req, _) =>
+            Auth0State = { Handler = (req, _) =>
             {
                 var path = req.RequestUri?.AbsolutePath ?? string.Empty;
-                if (req.Method == HttpMethod.Post && path.EndsWith("/protocol/openid-connect/token"))
-                    return Task.FromResult(FakeKeycloakHandler.Json(HttpStatusCode.OK, new { access_token = "t" }));
+                if (req.Method == HttpMethod.Post && path.EndsWith("/oauth/token"))
+                    return Task.FromResult(FakeAuth0Handler.Json(HttpStatusCode.OK, new { access_token = "t" }));
                 if (req.Method == HttpMethod.Post && path.EndsWith("/users"))
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -459,11 +491,11 @@ public sealed class AuthTests : IAsyncLifetime
         {
             displayName = "Test Rider",
             email = "rider@test.com",
-            password = "Password1!",
+            password = "Valid!Password1",
             phoneNumber = "08012345678"
         });
 
-        await ApiAssert.HasErrorAsync(response, HttpStatusCode.ServiceUnavailable, "SIGNUP_UNAVAILABLE");
+        await ApiAssert.HasErrorAsync(response, HttpStatusCode.ServiceUnavailable, "AUTH_UNAVAILABLE");
         Assert.Equal(0, await DbAssert.CountAsync<Pulse.Dispatch.Rider>(_database));
     }
 }

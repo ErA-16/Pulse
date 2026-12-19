@@ -449,14 +449,14 @@ public sealed class OrdersService(
     }
 
     public async Task<OrderResponse> UpdateStatusAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         string actor,
         Guid orderId,
         UpdateOrderStatusRequest request,
         CancellationToken cancellationToken)
     {
         var rider = await db.Riders.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.KeycloakUserId == keycloakUserId, cancellationToken)
+            .FirstOrDefaultAsync(r => r.Id == riderId, cancellationToken)
             ?? throw new ForbiddenException("The rider account is not registered.");
         Dispatch.RiderService.EnsureApproved(rider);
 
@@ -607,13 +607,13 @@ public sealed class OrdersService(
     }
 
     public async Task<OrderResponse> ReportTemperatureAsync(
-        Guid keycloakUserId,
+        Guid riderId,
         Guid orderId,
         ReportTemperatureRequest request,
         CancellationToken cancellationToken)
     {
         var rider = await db.Riders.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.KeycloakUserId == keycloakUserId, cancellationToken)
+            .FirstOrDefaultAsync(r => r.Id == riderId, cancellationToken)
             ?? throw new ForbiddenException("The rider account is not registered.");
         Dispatch.RiderService.EnsureApproved(rider);
 

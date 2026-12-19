@@ -32,16 +32,15 @@ function makeToken(options: SessionOptions): string {
   const now = Math.floor(Date.now() / 1000)
   const roles = rolesBySession[options.role]
   const payload: Record<string, unknown> = {
-    sub: `e2e-${options.role}`,
-    preferred_username: `e2e.${options.role}@pulse.local`,
-    roles,
-    realm_access: { roles },
+    'https://pulse.app/pulse_user_id': `e2e-${options.role}`,
+    'https://pulse.app/user_name': `e2e.${options.role}@pulse.local`,
+    'https://pulse.app/roles': roles,
     iat: now - 30,
     exp: options.expired ? now - 10 : now + 3600,
   }
 
   if (options.role === 'hospital' && options.hospitalId) {
-    payload.hospital_id = options.hospitalId
+    payload['https://pulse.app/hospital_id'] = options.hospitalId
   }
 
   return `${encodePart({ alg: 'none', typ: 'JWT' })}.${encodePart(payload)}.`

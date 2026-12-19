@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { getAuthSession, signIn as startSession, signOut as endSession, subscribeToAuth } from './keycloak'
-import type { AuthSession } from './keycloak'
+import { getAuthSession, signIn as startSession, signOut as endSession, subscribeToAuth } from './session'
+import type { AuthSession } from './session'
 
 export interface AuthContextValue {
   session: AuthSession

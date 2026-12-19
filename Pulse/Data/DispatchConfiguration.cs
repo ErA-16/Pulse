@@ -31,7 +31,7 @@ public sealed class RiderConfiguration : IEntityTypeConfiguration<Rider>
         });
         b.HasKey(r => r.Id);
 
-        b.Property(r => r.KeycloakUserId).IsRequired();
+        b.Property(r => r.Auth0UserId).HasMaxLength(255).IsRequired();
         b.Property(r => r.Email).HasMaxLength(256);
         b.Property(r => r.DisplayName).HasMaxLength(128);
         b.Property(r => r.PhoneNumber).HasMaxLength(32).IsRequired();
@@ -47,9 +47,9 @@ public sealed class RiderConfiguration : IEntityTypeConfiguration<Rider>
         b.Property(r => r.CreatedAt).HasColumnType("timestamptz").IsRequired();
         b.Property(r => r.UpdatedAt).HasColumnType("timestamptz").IsRequired();
 
-        b.HasIndex(r => r.KeycloakUserId)
+        b.HasIndex(r => r.Auth0UserId)
             .IsUnique()
-            .HasDatabaseName("ux_riders_keycloak_user_id");
+            .HasDatabaseName("ux_riders_auth0_user_id");
         b.HasIndex(r => r.PhoneNumber)
             .IsUnique()
             .HasDatabaseName("ux_riders_phone_number");

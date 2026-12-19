@@ -141,19 +141,19 @@ test.describe('B - Authentication API', () => {
     expectError(result, 400, 'VALIDATION_FAILED')
   })
 
-  test('B14 signup password is shorter than 8 characters', async ({ request }) => {
+  test('B14 signup password is shorter than 15 characters', async ({ request }) => {
     const result = await postWithRetry(request, '/api/v1/auth/signup', {
       ...validSignup,
-      password: 'Aa1!xyz',
+      password: 'Valid!Password',
     })
 
     expectError(result, 400, 'VALIDATION_FAILED')
   })
 
-  test('B15 signup password exceeds 128 characters', async ({ request }) => {
+  test('B15 signup password exceeds 72 characters', async ({ request }) => {
     const result = await postWithRetry(request, '/api/v1/auth/signup', {
       ...validSignup,
-      password: `Aa1!${'x'.repeat(125)}`,
+      password: `Aa1!${'x'.repeat(69)}`,
     })
 
     expectError(result, 400, 'VALIDATION_FAILED')
@@ -168,7 +168,7 @@ test.describe('B - Authentication API', () => {
     expectError(result, 409, 'ACCOUNT_EXISTS')
   })
 
-  test('B18 signup rolls back when Keycloak already has the email', async ({ request }) => {
+  test('B18 signup rolls back when Auth0 already has the email', async ({ request }) => {
     const result = await postWithRetry(request, '/api/v1/auth/signup', {
       ...validSignup,
       email: requireEnv('PULSE_E2E_RIDER_EMAIL'),

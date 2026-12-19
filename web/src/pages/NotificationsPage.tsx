@@ -32,30 +32,59 @@ export function NotificationsPage() {
 
   useEffect(() => {
     let active = true
+    let inFlight = false
 
-    async function loadPage() {
-      setLoading(true)
-      setError(null)
+    async function loadPage(showLoading: boolean) {
+      if (inFlight) {
+        return
+      }
+
+      inFlight = true
+
+      if (showLoading) {
+        setLoading(true)
+        setError(null)
+      }
 
       try {
         const nextResult = await listNotifications(page, PAGE_SIZE, unreadOnly)
         if (active) {
           setResult(nextResult)
+          setError(null)
         }
       } catch (loadError) {
-        if (active) {
+        if (active && showLoading) {
           setError(loadError)
         }
       } finally {
-        if (active) {
+        inFlight = false
+
+        if (active && showLoading) {
           setLoading(false)
         }
       }
     }
 
-    void loadPage()
+    function refresh() {
+      void loadPage(false)
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') {
+        refresh()
+      }
+    }
+
+    void loadPage(true)
+    const intervalId = window.setInterval(refresh, 5000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     return () => {
       active = false
+      window.clearInterval(intervalId)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [page, unreadOnly])
 

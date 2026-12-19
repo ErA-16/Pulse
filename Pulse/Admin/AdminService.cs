@@ -16,7 +16,7 @@ namespace Pulse.Admin;
 
 public sealed class AdminService(
     AppDbContext db,
-    KeycloakAdminClient keycloak,
+    Auth0AdminClient auth0,
     CurrentUser user,
     AuditWriter auditWriter,
     TimeProvider timeProvider,
@@ -319,8 +319,7 @@ public sealed class AdminService(
             .FirstOrDefaultAsync(r => r.Id == riderId, cancellationToken)
             ?? throw new NotFoundException("RIDER_NOT_FOUND", "The rider was not found.");
 
-        await keycloak.SetUserEnabledAsync(rider.KeycloakUserId, true, cancellationToken);
-        await keycloak.EnsureRealmRoleAsync(rider.KeycloakUserId, "rider", cancellationToken);
+        await auth0.EnsureRiderUserAsync(rider.Auth0UserId, rider.Id, true, cancellationToken);
 
         var utcNow = timeProvider.GetUtcNow();
         var actor = user.UserName;
@@ -405,15 +404,15 @@ public sealed class AdminService(
             {
                 try
                 {
-                    await keycloak.SetUserEnabledAsync(rider.KeycloakUserId, false, CancellationToken.None);
+                    await auth0.EnsureRiderUserAsync(rider.Auth0UserId, rider.Id, false, CancellationToken.None);
                 }
                 catch (Exception compensationEx)
                 {
-                    logger.LogError(compensationEx, "Failed to compensate Keycloak after rider approval failure for {RiderId}.", riderId);
+                    logger.LogError(compensationEx, "Failed to compensate Auth0 after rider approval failure for {RiderId}.", riderId);
                 }
             }
 
-            logger.LogError(ex, "Failed to approve rider {RiderId} after Keycloak update.", riderId);
+            logger.LogError(ex, "Failed to approve rider {RiderId} after Auth0 update.", riderId);
             throw;
         }
 
@@ -444,7 +443,7 @@ public sealed class AdminService(
                 "An approved rider cannot be rejected in this slice.");
         }
 
-        await keycloak.SetUserEnabledAsync(rider.KeycloakUserId, false, cancellationToken);
+        await auth0.EnsureRiderUserAsync(rider.Auth0UserId, rider.Id, false, cancellationToken);
 
         var utcNow = timeProvider.GetUtcNow();
         var actor = user.UserName;
@@ -497,15 +496,15 @@ public sealed class AdminService(
             {
                 try
                 {
-                    await keycloak.SetUserEnabledAsync(rider.KeycloakUserId, true, CancellationToken.None);
+                    await auth0.EnsureRiderUserAsync(rider.Auth0UserId, rider.Id, true, CancellationToken.None);
                 }
                 catch (Exception compensationEx)
                 {
-                    logger.LogError(compensationEx, "Failed to compensate Keycloak after rider rejection failure for {RiderId}.", riderId);
+                    logger.LogError(compensationEx, "Failed to compensate Auth0 after rider rejection failure for {RiderId}.", riderId);
                 }
             }
 
-            logger.LogError(ex, "Failed to reject rider {RiderId} after Keycloak update.", riderId);
+            logger.LogError(ex, "Failed to reject rider {RiderId} after Auth0 update.", riderId);
             throw;
         }
 
