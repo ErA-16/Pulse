@@ -34,6 +34,7 @@ web/e2e/support/.env.local
 appsettings.Production.json
 appsettings.*.local.json
 appsettings.Local.json
+NuGet.Config
 
 *.pfx
 *.p12
