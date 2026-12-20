@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="keycloak-theme/pulse/login/resources/img/pulse-mark.svg" width="72" alt="Pulse mark" />
+<img src="web/public/images/pulse-mark.svg" width="72" alt="Pulse mark" />
 
 # Pulse
 
@@ -12,7 +12,6 @@ A hospital-first dispatch system for time-critical blood and lab samples in Lago
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=0B0B0B)](https://react.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
 [![Auth0](https://img.shields.io/badge/Auth0-EB5424?style=for-the-badge&logo=auth0&logoColor=white)](https://auth0.com/)
-[![Kafka](https://img.shields.io/badge/Kafka-events-231F20?style=for-the-badge&logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
 ![Status](https://img.shields.io/badge/status-tested%20locally-2E7D5B?style=for-the-badge)
 
 <img src="web/public/images/handover-moment.jpg" width="100%" alt="A sealed sample box being handed over" />
@@ -64,8 +63,6 @@ That is the journey this project records. Not a pitch deck. A series of decision
 | Map, tracking, temperature decisions | ✅ Working |
 | In-app notifications and optional email | ✅ Working |
 | Admin API and append-only audit | ✅ Working; no admin UI yet |
-| Kafka outbox publisher | ✅ Working; disabled by default |
-| Kafka consumers | 🟡 Next |
 | Rider app | ⛔ Not built; the rider side is simulated |
 | Testing | ✅ Unit tests, build, lint, and typecheck pass; integration and E2E still need a post-auth run |
 | Production deployment | 🟡 Deploy-ready; public URL coming soon |
@@ -81,13 +78,10 @@ flowchart LR
     API -. optional .-> Mail["Resend"]
     API --> Workers["Background workers<br/>Dispatch · notifications · demo"]
     Workers --> DB
-    Workers -->|outbox publisher| Kafka[("Kafka")]
     Rider["Rider app<br/>next"] -.-> API
 ```
 
-PostgreSQL is the source of truth. Auth0 owns identity. The browser keeps only an HttpOnly session cookie, and PostgreSQL stores a hash of the session key. A state change and its event are saved in one transaction, and the outbox publisher sends the event after Kafka confirms it. The workers currently run inside the API process; the next step is a separate worker process as the event pipeline grows.
-
-> Kafka is here for behaviour, not volume. The target load is small. The event pipeline exists to handle late data, replay, and failure without losing the order record.
+PostgreSQL is the source of truth. Auth0 owns identity. The browser keeps only an HttpOnly session cookie, and PostgreSQL stores a hash of the session key. A state change and its outbox event are saved in one transaction. Background workers read the outbox: one creates notifications, and the others advance dispatch and the demo. The workers currently run inside the API process.
 
 ## 🛠️ Built with
 
@@ -96,7 +90,6 @@ PostgreSQL is the source of truth. Auth0 owns identity. The browser keeps only a
 | API | .NET 10, ASP.NET Core, EF Core |
 | Data | PostgreSQL, Neon |
 | Identity | Auth0, HttpOnly cookie sessions, CSRF protection |
-| Events | Confluent.Kafka, transactional outbox |
 | Web | React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL |
 | Tests | xUnit, Playwright |
 | Edge | Cloudflare Workers, Wrangler |
@@ -110,7 +103,7 @@ PostgreSQL is the source of truth. Auth0 owns identity. The browser keeps only a
 - **An authentication provider is better than building my own.** I used Auth0 instead of writing password handling. Auth0 owns identity, and Pulse owns roles, hospital access, and rules. The browser never sees the access token; it gets an HttpOnly session cookie, and the database stores only a hash of the session key.
 - **Not everything should be cached.** Live order state, the winner of an offer, and the result of a retry must come from the source of truth. Stale data can make a wrong answer look safe.
 - **Error responses need a shape.** A consistent response with the right status code and a safe message makes the app easier to trust. Real details belong in logs, not on the screen.
-- **Background work is a flow, not one job.** Workers, the transactional outbox, retries, late events, and Kafka taught me how work can move without losing the order record.
+- **Background work is a flow, not one job.** Workers, the transactional outbox, retries, and late events taught me how work can move without losing the order record.
 
 ## 🚀 Run it locally
 
@@ -188,8 +181,7 @@ The Playwright specs in `web/e2e` cover the main hospital, rider, dispatch, noti
 ## 📍 The next chapter
 
 - Build the rider app and replace the simulation worker.
-- Add Kafka consumers for the event pipeline.
-- Deploy the API and Kafka to the free Oracle tier, with Auth0, Neon, and Cloudflare, then add the public URL here.
+- Deploy the API and web app, with Auth0, Neon, and Cloudflare, then add the public URL here.
 - Explore a payments and settlement system for orders.
 - Onboard real hospitals and run the operational workflows with real data.
 

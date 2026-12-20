@@ -204,7 +204,6 @@ public static class TestData
         string eventName,
         string payload,
         DateTimeOffset? occurredAt = null,
-        DateTimeOffset? publishedAt = null,
         DateTimeOffset? notifiedAt = null)
     {
         var message = new OutboxMessage
@@ -213,7 +212,6 @@ public static class TestData
             EventName = eventName,
             Payload = payload,
             OccurredAt = occurredAt ?? DateTimeOffset.UtcNow,
-            PublishedAt = publishedAt,
             NotifiedAt = notifiedAt
         };
 

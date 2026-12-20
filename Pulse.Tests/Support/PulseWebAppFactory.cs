@@ -70,7 +70,6 @@ public sealed class PulseWebAppFactory : WebApplicationFactory<Program>
                 ["Dispatch:Enabled"] = "false",
                 ["Notifications:Enabled"] = "false",
                 ["Email:Enabled"] = "false",
-                ["Kafka:Enabled"] = "false",
                 ["RateLimiting:Signup:PermitLimit"] = "1000",
                 ["RateLimiting:Signup:WindowSeconds"] = "60",
                 ["RateLimiting:ForgotPassword:PermitLimit"] = "1000",

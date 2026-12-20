@@ -262,12 +262,8 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
         b.Property(m => m.EventName).HasMaxLength(64).IsRequired();
         b.Property(m => m.Payload).IsRequired();
         b.Property(m => m.OccurredAt).HasColumnType("timestamptz").IsRequired();
-        b.Property(m => m.PublishedAt).HasColumnType("timestamptz");
         b.Property(m => m.NotifiedAt).HasColumnType("timestamptz");
 
-        b.HasIndex(m => m.OccurredAt)
-            .HasDatabaseName("ix_outbox_messages_unpublished")
-            .HasFilter("\"PublishedAt\" IS NULL");
         b.HasIndex(m => new { m.NotifiedAt, m.OccurredAt, m.Id })
             .HasDatabaseName("ix_outbox_messages_unnotified")
             .HasFilter("\"NotifiedAt\" IS NULL");

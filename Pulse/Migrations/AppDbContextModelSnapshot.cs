@@ -732,14 +732,7 @@ namespace Pulse.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTimeOffset?>("PublishedAt")
-                        .HasColumnType("timestamptz");
-
                     b.HasKey("Id");
-
-                    b.HasIndex("OccurredAt")
-                        .HasDatabaseName("ix_outbox_messages_unpublished")
-                        .HasFilter("\"PublishedAt\" IS NULL");
 
                     b.HasIndex("NotifiedAt", "OccurredAt", "Id")
                         .HasDatabaseName("ix_outbox_messages_unnotified")

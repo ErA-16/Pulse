@@ -6,6 +6,5 @@ public sealed class OutboxMessage
     public string EventName { get; set; } = null!;
     public string Payload { get; set; } = null!;
     public DateTimeOffset OccurredAt { get; set; }
-    public DateTimeOffset? PublishedAt { get; set; }
     public DateTimeOffset? NotifiedAt { get; set; }
 }

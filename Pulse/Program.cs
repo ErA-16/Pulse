@@ -19,7 +19,6 @@ using Pulse.Data;
 using Pulse.Demo;
 using Pulse.Dispatch;
 using Pulse.Hospitals;
-using Pulse.Kafka;
 using Pulse.Notifications;
 using Pulse.Orders;
 using Pulse.Routing;
@@ -708,11 +707,6 @@ builder.Services.AddOptions<NotificationSettings>()
     .Validate(NotificationSettings.IsValid, "NotificationSettings must define a poll interval between 1 and 60 seconds and a batch size between 1 and 500.")
     .ValidateOnStart();
 
-builder.Services.AddOptions<KafkaSettings>()
-    .BindConfiguration(KafkaSettings.SectionName)
-    .Validate(KafkaSettings.IsValid, "KafkaSettings must define a broker, topic, client id, username, password, and CA path when enabled, a poll interval between 1 and 60 seconds, a batch size between 1 and 500, and a message timeout between 1000 and 60000 milliseconds.")
-    .ValidateOnStart();
-
 builder.Services.AddOptions<EmailSettings>()
     .BindConfiguration(EmailSettings.SectionName)
     .Validate(EmailSettings.IsValid, "EmailSettings must define valid attempt, retry, batch, and timeout values, and a Resend key and from address when email is enabled.")
@@ -758,7 +752,6 @@ builder.Services.AddHostedService<DemoDataSeeder>();
 builder.Services.AddHostedService<DemoRiderSimulationWorker>();
 builder.Services.AddHostedService<DispatchWorker>();
 builder.Services.AddHostedService<NotificationWorker>();
-builder.Services.AddHostedService<OutboxPublisherWorker>();
 
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 builder.Services.AddProblemDetails();
