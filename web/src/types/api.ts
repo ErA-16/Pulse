@@ -180,6 +180,7 @@ export interface OrderTrackingResponse {
   orderId: string
   riderId: string | null
   location: TrackingPoint | null
+  simulatedFault: string | null
 }
 
 export interface DecideSampleRequest {

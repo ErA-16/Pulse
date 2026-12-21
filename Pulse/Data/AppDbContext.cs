@@ -17,6 +17,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public const string HospitalSiteIndexName = "ux_sites_hospital_id";
     public const string NotificationSourceRecipientIndexName = "ux_notifications_source_recipient";
     public const string CancellationRuleEffectiveTimeIndexName = "ux_cancellation_rules_effective_from";
+    public const string PricingRuleEffectiveTimeIndexName = "ux_pricing_rules_effective_from";
     public const string TemperatureReadingIndexName = "ux_temperature_readings_reading_id";
 
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
@@ -27,6 +28,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<OrderEvent> OrderEvents => Set<OrderEvent>();
     public DbSet<TemperatureReading> TemperatureReadings => Set<TemperatureReading>();
     public DbSet<CancellationRule> CancellationRules => Set<CancellationRule>();
+    public DbSet<PricingRule> PricingRules => Set<PricingRule>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<Rider> Riders => Set<Rider>();
     public DbSet<Offer> Offers => Set<Offer>();

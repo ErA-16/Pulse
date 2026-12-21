@@ -682,11 +682,6 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-builder.Services.AddOptions<OrderSettings>()
-    .BindConfiguration(OrderSettings.SectionName)
-    .Validate(OrderSettings.IsValid, "OrderSettings must define non-negative fees, a positive multiplier for every priority, a deadline between 1 and 2880 minutes for every priority, and a valid temperature range between -50 and 50 °C.")
-    .ValidateOnStart();
-
 builder.Services.AddOptions<DemoSettings>()
     .BindConfiguration(DemoSettings.SectionName)
     .Validate(DemoSettings.IsValid, "DemoSettings must define at least one rider with an email and phone number when rider seeding is enabled.")

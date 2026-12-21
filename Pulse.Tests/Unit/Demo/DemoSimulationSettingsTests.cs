@@ -59,18 +59,6 @@ public sealed class DemoSimulationSettingsTests
     }
 
     [Theory]
-    [InlineData(-1, false)]
-    [InlineData(0, true)]
-    [InlineData(3600, true)]
-    [InlineData(3601, false)]
-    public void IsValid_ValidatesInTransitDelaySeconds(int value, bool expected)
-    {
-        var settings = new DemoSimulationSettings { InTransitDelaySeconds = value };
-
-        Assert.Equal(expected, DemoSimulationSettings.IsValid(settings));
-    }
-
-    [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
     [InlineData(3600, true)]
@@ -92,5 +80,79 @@ public sealed class DemoSimulationSettingsTests
         var settings = new DemoSimulationSettings { LocationUpdateSeconds = value };
 
         Assert.Equal(expected, DemoSimulationSettings.IsValid(settings));
+    }
+
+    [Fact]
+    public void IsValid_ReturnsFalse_WhenScenarioPercentagesDoNotTotal100()
+    {
+        var settings = new DemoSimulationSettings { NormalScenarioPercent = 60 };
+
+        Assert.False(DemoSimulationSettings.IsValid(settings));
+    }
+
+    [Fact]
+    public void GetScenario_IsStableForSameOrderId()
+    {
+        var settings = new DemoSimulationSettings();
+        var orderId = Guid.Parse("00000000-0000-0000-0000-000000000010");
+
+        var first = DemoSimulationSettings.GetScenario(orderId, settings);
+        var second = DemoSimulationSettings.GetScenario(orderId, settings);
+
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void GetScenario_UsesConfiguredRanges()
+    {
+        var settings = new DemoSimulationSettings
+        {
+            NormalScenarioPercent = 0,
+            LateScenarioPercent = 0,
+            OfflineScenarioPercent = 0,
+            LowTemperatureScenarioPercent = 0,
+            HighTemperatureScenarioPercent = 0,
+            CombinationScenarioPercent = 100
+        };
+
+        var scenario = DemoSimulationSettings.GetScenario(Guid.NewGuid(), settings);
+
+        Assert.Equal(DemoScenario.DelayedLowTemperature, scenario);
+    }
+
+    [Fact]
+    public void GetActiveFault_ReturnsNull_BeforeFaultWindow()
+    {
+        var settings = new DemoSimulationSettings();
+        var inTransitAt = DateTimeOffset.Parse("2026-12-21T10:00:00Z");
+
+        var fault = DemoSimulationSettings.GetActiveFault(
+            DemoScenario.Offline,
+            Pulse.Orders.OrderStatus.InTransit,
+            pickedUpAt: inTransitAt.AddMinutes(-1),
+            inTransitAt: inTransitAt,
+            completedAt: null,
+            utcNow: inTransitAt.AddSeconds(1),
+            settings);
+
+        Assert.Null(fault);
+    }
+
+    [Fact]
+    public void GetActiveFault_ReturnsLabel_WhenOfflineWindowStarts()
+    {
+        var settings = new DemoSimulationSettings();
+        var inTransitAt = DateTimeOffset.Parse("2026-12-21T10:00:00Z");
+
+        var fault = DemoSimulationSettings.GetActiveFault(
+            DemoScenario.Offline,
+            Pulse.Orders.OrderStatus.InTransit,
+            pickedUpAt: inTransitAt.AddMinutes(-1),
+            inTransitAt: inTransitAt,
+            completedAt: null,
+            utcNow: inTransitAt.AddSeconds(settings.OfflineAfterInTransitSeconds),
+            settings);
+
+        Assert.Equal("Simulated: rider offline", fault);
     }
 }

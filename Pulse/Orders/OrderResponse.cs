@@ -154,7 +154,8 @@ public sealed record CancelOrderResponse(
 public sealed record OrderTrackingResponse(
     Guid OrderId,
     Guid? RiderId,
-    TrackingPoint? Location);
+    TrackingPoint? Location,
+    string? SimulatedFault = null);
 
 public sealed record TrackingPoint(
     double Latitude,

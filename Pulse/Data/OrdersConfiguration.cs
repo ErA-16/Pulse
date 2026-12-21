@@ -113,6 +113,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         b.Property(o => o.InTransitAt).HasColumnType("timestamptz");
         b.Property(o => o.CompletedAt).HasColumnType("timestamptz");
         b.Property(o => o.LastDispatchAttemptAt).HasColumnType("timestamptz");
+        b.Property(o => o.PricingRuleVersion);
         b.Property(o => o.LatestTemperatureC).HasPrecision(5, 2);
         b.Property(o => o.IsFlagged).HasDefaultValue(false).IsRequired();
         b.Property(o => o.FlaggedAt).HasColumnType("timestamptz");
@@ -148,6 +149,9 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Hospital>().WithMany()
             .HasForeignKey(o => o.HospitalId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<PricingRule>().WithMany()
+            .HasForeignKey(o => o.PricingRuleVersion)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

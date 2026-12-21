@@ -26,6 +26,7 @@ public static class AuditEntityTypes
     public const string Rider = "rider";
     public const string HospitalSite = "hospital_site";
     public const string CancellationRule = "cancellation_rule";
+    public const string PricingRule = "pricing_rule";
 }
 
 public static class AuditActions
@@ -36,6 +37,7 @@ public static class AuditActions
     public const string HospitalSiteCreated = "hospital_site.created";
     public const string HospitalSiteUpdated = "hospital_site.updated";
     public const string CancellationRuleCreated = "cancellation_rule.created";
+    public const string PricingRuleCreated = "pricing_rule.created";
 }
 
 public static class AuditFilterValues
@@ -44,7 +46,7 @@ public static class AuditFilterValues
         [AuditActorTypes.Admin, AuditActorTypes.Hospital, AuditActorTypes.System];
 
     private static readonly HashSet<string> EntityTypes =
-        [AuditEntityTypes.Rider, AuditEntityTypes.HospitalSite, AuditEntityTypes.CancellationRule];
+        [AuditEntityTypes.Rider, AuditEntityTypes.HospitalSite, AuditEntityTypes.CancellationRule, AuditEntityTypes.PricingRule];
 
     private static readonly HashSet<string> Actions =
     [
@@ -53,7 +55,8 @@ public static class AuditFilterValues
         AuditActions.RiderAvailabilityEnabled,
         AuditActions.HospitalSiteCreated,
         AuditActions.HospitalSiteUpdated,
-        AuditActions.CancellationRuleCreated
+        AuditActions.CancellationRuleCreated,
+        AuditActions.PricingRuleCreated
     ];
 
     public static bool IsActorType(string? value) => value is null || ActorTypes.Contains(value);

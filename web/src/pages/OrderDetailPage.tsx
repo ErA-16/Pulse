@@ -206,6 +206,9 @@ export function OrderDetailPage() {
           <p className="mt-1 text-xs text-muted">{order.id}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {tracking?.simulatedFault ? (
+            <span className="chip border-amber/40 bg-amber/15 text-amber-900">{tracking.simulatedFault}</span>
+          ) : null}
           <StatusBadge status={order.status} />
           {canCancel(order) ? (
             <button className="button-secondary" type="button" disabled={submitting} onClick={() => void handleCancel()}>
@@ -301,6 +304,11 @@ export function OrderDetailPage() {
             ? `Rider location updated ${formatDateTime(tracking.location.updatedAt)}.`
             : 'No rider location has been shared yet.'}
         </p>
+        {tracking?.simulatedFault ? (
+          <p className="text-sm font-semibold text-amber-800">
+            {tracking.simulatedFault}
+          </p>
+        ) : null}
         <p className="text-sm">
           Latest temperature:{' '}
           {order.latestTemperatureC !== null && order.latestTemperatureC !== undefined

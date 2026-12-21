@@ -23,6 +23,7 @@ public sealed class Order
     public Rider? AssignedRider { get; set; }
     public DateTimeOffset? LastDispatchAttemptAt { get; set; }
     public string IdempotencyKey { get; set; } = null!;
+    public int? PricingRuleVersion { get; set; }
     public decimal? LatestTemperatureC { get; set; }
     public bool IsFlagged { get; set; }
     public DateTimeOffset? FlaggedAt { get; set; }

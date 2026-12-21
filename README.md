@@ -8,11 +8,14 @@
 
 A hospital-first dispatch system for time-critical blood and lab samples in Lagos.
 
+**Live web app:** https://pulse-web-eza.pages.dev/
+**Live API:** https://pulse-api-pmwe.onrender.com
+
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=0B0B0B)](https://react.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
 [![Auth0](https://img.shields.io/badge/Auth0-EB5424?style=for-the-badge&logo=auth0&logoColor=white)](https://auth0.com/)
-![Status](https://img.shields.io/badge/status-tested%20locally-2E7D5B?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-live-2E7D5B?style=for-the-badge)
 
 <img src="web/public/images/handover-moment.jpg" width="100%" alt="A sealed sample box being handed over" />
 
@@ -59,13 +62,14 @@ That is the journey this project records. Not a pitch deck. A series of decision
 | Hospital web app | ✅ Working |
 | API, Auth0 identity, cookie sessions, tenant isolation | ✅ Working |
 | Hospital site, quote, order, cancel | ✅ Working |
-| Dispatch and rider simulation | ✅ Working |
+| Dispatch and rider simulation | ✅ Working, with demo fault scenarios (late, offline, and out-of-range temperature) |
+| Versioned delivery pricing | ✅ Stored in the database and seeded by migration |
 | Map, tracking, temperature decisions | ✅ Working |
 | In-app notifications and optional email | ✅ Working |
 | Admin API and append-only audit | ✅ Working; no admin UI yet |
 | Rider app | ⛔ Not built; the rider side is simulated |
 | Testing | ✅ Unit tests, build, lint, and typecheck pass; integration and E2E still need a post-auth run |
-| Production deployment | 🟡 Deploy-ready; public URL coming soon |
+| Production deployment | ✅ Live at https://pulse-web-eza.pages.dev/ with API at https://pulse-api-pmwe.onrender.com |
 
 ## 🗺️ Under the hood
 
@@ -144,6 +148,8 @@ dotnet run --project Pulse
 ```
 
 `Demo:RiderPassword` is optional for normal use but is needed when the demo seeder creates rider accounts in Auth0. Use 15–72 characters and avoid 3 or more repeated or sequential characters.
+
+Delivery prices come from the active `pricing_rules` row in the database. The migration seeds the first rule (NGN 2000 base, NGN 250/km, Stat 2.0 / Urgent 1.5 / Routine 1.0, 2–8°C).
 
 Optional email:
 

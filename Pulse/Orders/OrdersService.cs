@@ -6,13 +6,14 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Pulse.Common;
 using Pulse.Data;
+using Pulse.Demo;
 using Pulse.Dispatch;
 
 namespace Pulse.Orders;
 
 public sealed class OrdersService(
     AppDbContext db,
-    IOptions<OrderSettings> options,
+    IOptions<DemoSimulationSettings> demoSimulationOptions,
     OfferClosure offerClosure,
     TimeProvider timeProvider)
 {
@@ -84,6 +85,28 @@ public sealed class OrdersService(
             .ThenByDescending(r => r.Version)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new ServiceUnavailableException("CANCELLATION_UNAVAILABLE", "No cancellation rule is currently active.");
+    }
+
+    private async Task<PricingRule> GetActivePricingRuleAsync(DateTimeOffset utcNow, CancellationToken cancellationToken)
+    {
+        return await db.PricingRules.AsNoTracking()
+            .Where(r => r.EffectiveFrom <= utcNow)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .ThenByDescending(r => r.Version)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new ServiceUnavailableException("PRICING_UNAVAILABLE", "No pricing rule is currently active.");
+    }
+
+    private async Task<PricingRule> GetPricingRuleForOrderAsync(Order order, CancellationToken cancellationToken)
+    {
+        if (order.PricingRuleVersion is not null)
+        {
+            return await db.PricingRules.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Version == order.PricingRuleVersion.Value, cancellationToken)
+                ?? throw new ServiceUnavailableException("PRICING_UNAVAILABLE", "The pricing rule for this order was not found.");
+        }
+
+        return await GetActivePricingRuleAsync(timeProvider.GetUtcNow(), cancellationToken);
     }
 
     private async Task<CancelOrderResponse> GetStoredCancelResponseAsync(Order order, CancellationToken cancellationToken)
@@ -161,7 +184,8 @@ public sealed class OrdersService(
         CancellationToken cancellationToken)
     {
         var (pickup, dropoff) = await GetValidOrderSitesAsync(hospitalId, pickupSiteId, dropoffSiteId, cancellationToken);
-        var settings = options.Value;
+        var pricingRule = await GetActivePricingRuleAsync(timeProvider.GetUtcNow(), cancellationToken);
+        var settings = pricingRule.ToSettings();
         var distanceKm = OrderPricing.DistanceKm(pickup.Latitude, pickup.Longitude, dropoff.Latitude, dropoff.Longitude);
         var distanceFee = Math.Round(settings.FeePerKmNgn * (decimal)distanceKm, 2, MidpointRounding.AwayFromZero);
         var priorities = new[] { Priority.Routine, Priority.Urgent, Priority.Stat };
@@ -212,7 +236,8 @@ public sealed class OrdersService(
         var (pickup, dropoff) = await GetValidOrderSitesAsync(hospitalId, pickupSiteId, dropoffSiteId, cancellationToken);
 
         var utcNow = timeProvider.GetUtcNow();
-        var settings = options.Value;
+        var pricingRule = await GetActivePricingRuleAsync(utcNow, cancellationToken);
+        var settings = pricingRule.ToSettings();
         var distanceKm = OrderPricing.DistanceKm(pickup.Latitude, pickup.Longitude, dropoff.Latitude, dropoff.Longitude);
 
         var order = new Order
@@ -225,6 +250,7 @@ public sealed class OrdersService(
             Priority = priority,
             SampleType = sampleType,
             Status = OrderStatus.Pending,
+            PricingRuleVersion = pricingRule.Version,
             Price = OrderPricing.PriceFor(distanceKm, priority, settings),
             DeadlineAt = OrderPricing.DeadlineFor(priority, utcNow, settings),
             CreatedAt = utcNow,
@@ -360,10 +386,15 @@ public sealed class OrdersService(
     {
         var tracking = await db.Orders.AsNoTracking()
             .Where(o => o.Id == orderId && o.HospitalId == hospitalId)
-            .Select(o => new OrderTrackingResponse(
+            .Select(o => new
+            {
                 o.Id,
                 o.AssignedRiderId,
-                db.Riders
+                o.Status,
+                o.PickedUpAt,
+                o.InTransitAt,
+                o.CompletedAt,
+                Location = db.Riders
                     .Where(r => r.Id == o.AssignedRiderId
                         && r.LastLatitude != null
                         && r.LastLongitude != null
@@ -372,11 +403,35 @@ public sealed class OrdersService(
                         r.LastLatitude!.Value,
                         r.LastLongitude!.Value,
                         r.LocationUpdatedAt!.Value))
-                    .FirstOrDefault()))
+                    .FirstOrDefault()
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return tracking
-            ?? throw new NotFoundException("ORDER_NOT_FOUND", "The order was not found.");
+        if (tracking is null)
+        {
+            throw new NotFoundException("ORDER_NOT_FOUND", "The order was not found.");
+        }
+
+        string? simulatedFault = null;
+        var demoSettings = demoSimulationOptions.Value;
+        if (demoSettings.Enabled)
+        {
+            var scenario = DemoSimulationSettings.GetScenario(orderId, demoSettings);
+            simulatedFault = DemoSimulationSettings.GetActiveFault(
+                scenario,
+                tracking.Status,
+                tracking.PickedUpAt,
+                tracking.InTransitAt,
+                tracking.CompletedAt,
+                timeProvider.GetUtcNow(),
+                demoSettings);
+        }
+
+        return new OrderTrackingResponse(
+            tracking.Id,
+            tracking.AssignedRiderId,
+            tracking.Location,
+            simulatedFault);
     }
 
     public async Task<(Order Order, bool AlreadyAccepted)> AcceptAsync(
@@ -644,7 +699,8 @@ public sealed class OrdersService(
                 throw new ConflictException("TEMPERATURE_NOT_ALLOWED", "Temperature can only be reported while the sample is in transit.");
             }
 
-            var settings = options.Value;
+            var pricingRule = await GetPricingRuleForOrderAsync(order, cancellationToken);
+            var settings = pricingRule.ToSettings();
             var readingIsOutOfRange = temperatureC < settings.TemperatureMinC || temperatureC > settings.TemperatureMaxC;
             var transitionedToFlagged = readingIsOutOfRange && !order.IsFlagged;
             var utcNow = timeProvider.GetUtcNow();
@@ -876,12 +932,13 @@ public sealed class OrdersService(
                 case OrderStatus.InTransit:
                 {
                     var rule = await GetActiveRuleAsync(utcNow, cancellationToken);
+                    var pricingRule = await GetPricingRuleForOrderAsync(order, cancellationToken);
                     var distanceKm = OrderPricing.DistanceKm(
                         order.PickupSite.Latitude,
                         order.PickupSite.Longitude,
                         order.DropoffSite.Latitude,
                         order.DropoffSite.Longitude);
-                    fee = OrderPricing.CancellationFeeAfterPickup(order.Price, distanceKm, rule, options.Value);
+                    fee = OrderPricing.CancellationFeeAfterPickup(order.Price, distanceKm, rule, pricingRule.ToSettings());
                     ruleVersion = rule.Version;
                     toStatus = OrderStatus.CancelRequested;
                     eventName = "order.cancel_requested";

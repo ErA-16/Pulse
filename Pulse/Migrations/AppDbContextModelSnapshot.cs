@@ -551,6 +551,9 @@ namespace Pulse.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<int?>("PricingRuleVersion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Priority")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -594,6 +597,8 @@ namespace Pulse.Migrations
                     b.HasIndex("DropoffSiteId");
 
                     b.HasIndex("PickupSiteId");
+
+                    b.HasIndex("PricingRuleVersion");
 
                     b.HasIndex("CreatedAt", "Id")
                         .HasDatabaseName("ix_orders_created");
@@ -739,6 +744,112 @@ namespace Pulse.Migrations
                         .HasFilter("\"NotifiedAt\" IS NULL");
 
                     b.ToTable("outbox_messages", (string)null);
+                });
+
+            modelBuilder.Entity("Pulse.Orders.PricingRule", b =>
+                {
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValueSql("public.next_pricing_rule_version()");
+
+                    b.Property<decimal>("BaseFeeNgn")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("EffectiveFrom")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<decimal>("FeePerKmNgn")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int>("RoutineDeadlineMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("RoutineMultiplier")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<int>("StatDeadlineMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("StatMultiplier")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("TemperatureMaxC")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("TemperatureMinC")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("UrgentDeadlineMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("UrgentMultiplier")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Version");
+
+                    b.HasIndex("EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pricing_rules_effective_from");
+
+                    b.ToTable("pricing_rules", null, t =>
+                        {
+                            t.HasCheckConstraint("pricing_rules_base_fee_nonnegative", "\"BaseFeeNgn\" >= 0");
+
+                            t.HasCheckConstraint("pricing_rules_fee_per_km_nonnegative", "\"FeePerKmNgn\" >= 0");
+
+                            t.HasCheckConstraint("pricing_rules_routine_deadline_range", "\"RoutineDeadlineMinutes\" >= 1 AND \"RoutineDeadlineMinutes\" <= 2880");
+
+                            t.HasCheckConstraint("pricing_rules_routine_multiplier_positive", "\"RoutineMultiplier\" > 0");
+
+                            t.HasCheckConstraint("pricing_rules_stat_deadline_range", "\"StatDeadlineMinutes\" >= 1 AND \"StatDeadlineMinutes\" <= 2880");
+
+                            t.HasCheckConstraint("pricing_rules_stat_multiplier_positive", "\"StatMultiplier\" > 0");
+
+                            t.HasCheckConstraint("pricing_rules_temperature_range", "\"TemperatureMinC\" >= -50 AND \"TemperatureMaxC\" <= 50 AND \"TemperatureMinC\" < \"TemperatureMaxC\"");
+
+                            t.HasCheckConstraint("pricing_rules_urgent_deadline_range", "\"UrgentDeadlineMinutes\" >= 1 AND \"UrgentDeadlineMinutes\" <= 2880");
+
+                            t.HasCheckConstraint("pricing_rules_urgent_multiplier_positive", "\"UrgentMultiplier\" > 0");
+
+                            t.HasCheckConstraint("pricing_rules_version_positive", "\"Version\" >= 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Version = 1,
+                            BaseFeeNgn = 2000m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            CreatedBy = "system",
+                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            FeePerKmNgn = 250m,
+                            RoutineDeadlineMinutes = 1440,
+                            RoutineMultiplier = 1.0m,
+                            StatDeadlineMinutes = 90,
+                            StatMultiplier = 2.0m,
+                            TemperatureMaxC = 8.0m,
+                            TemperatureMinC = 2.0m,
+                            UrgentDeadlineMinutes = 240,
+                            UrgentMultiplier = 1.5m
+                        });
                 });
 
             modelBuilder.Entity("Pulse.Orders.Site", b =>
@@ -929,6 +1040,11 @@ namespace Pulse.Migrations
                         .HasForeignKey("PickupSiteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Pulse.Orders.PricingRule", null)
+                        .WithMany()
+                        .HasForeignKey("PricingRuleVersion")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("AssignedRider");
 

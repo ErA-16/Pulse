@@ -71,6 +71,47 @@ public sealed class DatabaseFixture : IAsyncLifetime
                 """;
             await enable.ExecuteNonQueryAsync();
         }
+
+        await SeedDefaultPricingRuleAsync(connection);
+    }
+
+    private static async Task SeedDefaultPricingRuleAsync(NpgsqlConnection connection)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO pricing_rules (
+                "Version",
+                "EffectiveFrom",
+                "BaseFeeNgn",
+                "FeePerKmNgn",
+                "RoutineMultiplier",
+                "UrgentMultiplier",
+                "StatMultiplier",
+                "RoutineDeadlineMinutes",
+                "UrgentDeadlineMinutes",
+                "StatDeadlineMinutes",
+                "TemperatureMinC",
+                "TemperatureMaxC",
+                "CreatedAt",
+                "CreatedBy")
+            VALUES (
+                1,
+                '2026-01-01T00:00:00Z',
+                2000,
+                250,
+                1.0,
+                1.5,
+                2.0,
+                1440,
+                240,
+                90,
+                2.0,
+                8.0,
+                '2026-01-01T00:00:00Z',
+                'system')
+            ON CONFLICT ("Version") DO NOTHING;
+            """;
+        await command.ExecuteNonQueryAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

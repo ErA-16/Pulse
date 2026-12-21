@@ -227,6 +227,8 @@ public sealed class DemoRiderSimulationWorker(
         DateTimeOffset utcNow,
         CancellationToken cancellationToken)
     {
+        var scenario = DemoSimulationSettings.GetScenario(order.Id, settings);
+
         switch (order.Status)
         {
             case OrderStatus.Accepted:
@@ -243,7 +245,7 @@ public sealed class DemoRiderSimulationWorker(
                 if (order.PickedUpAt is not null
                     && utcNow >= order.PickedUpAt.Value.AddSeconds(settings.InTransitDelaySeconds))
                 {
-                    await ReportTemperatureAsync(rider.Id, order.Id, GetDemoTemperature(order.Id), $"demo-{order.Id:N}", cancellationToken);
+                    await ReportTemperatureAsync(rider.Id, order.Id, GetDemoTemperature(order.Id, scenario, 0), $"demo-{order.Id:N}-0", cancellationToken);
                     await UpdateStatusAsync(rider.Id, order.Id, OrderStatus.InTransit, cancellationToken);
                 }
                 break;
@@ -255,9 +257,15 @@ public sealed class DemoRiderSimulationWorker(
                 }
 
                 var (latitude, longitude) = Interpolate(order, settings, utcNow);
-                await UpdateLocationAsync(rider.Id, latitude, longitude, cancellationToken);
+                if (!IsOfflineWindow(order, settings, scenario, utcNow))
+                {
+                    await UpdateLocationAsync(rider.Id, latitude, longitude, cancellationToken);
+                }
 
-                if (utcNow >= order.InTransitAt.Value.AddSeconds(settings.DeliveredDelaySeconds))
+                await ReportTransitTemperaturesAsync(order, rider, settings, scenario, utcNow, cancellationToken);
+
+                var deliveredAt = order.InTransitAt.Value.AddSeconds(settings.DeliveredDelaySeconds + GetExtraDeliveryDelaySeconds(scenario, settings));
+                if (utcNow >= deliveredAt)
                 {
                     await UpdateLocationAsync(rider.Id, order.DropoffLatitude, order.DropoffLongitude, cancellationToken);
                     await UpdateStatusAsync(rider.Id, order.Id, OrderStatus.Delivered, cancellationToken);
@@ -276,6 +284,53 @@ public sealed class DemoRiderSimulationWorker(
         var latitude = order.PickupLatitude + (order.DropoffLatitude - order.PickupLatitude) * fraction;
         var longitude = order.PickupLongitude + (order.DropoffLongitude - order.PickupLongitude) * fraction;
         return (latitude, longitude);
+    }
+
+    private static bool IsOfflineWindow(
+        SimulationOrder order,
+        DemoSimulationSettings settings,
+        DemoScenario scenario,
+        DateTimeOffset utcNow)
+    {
+        if (!DemoSimulationSettings.IsOfflineScenario(scenario) || order.InTransitAt is null)
+        {
+            return false;
+        }
+
+        var offlineStart = order.InTransitAt.Value.AddSeconds(settings.OfflineAfterInTransitSeconds);
+        var offlineEnd = offlineStart.AddSeconds(settings.OfflineDurationSeconds);
+        return utcNow >= offlineStart && utcNow <= offlineEnd;
+    }
+
+    private static int GetExtraDeliveryDelaySeconds(DemoScenario scenario, DemoSimulationSettings settings)
+    {
+        return DemoSimulationSettings.IsLateScenario(scenario) ? settings.LateExtraDelaySeconds : 0;
+    }
+
+    private async Task ReportTransitTemperaturesAsync(
+        SimulationOrder order,
+        DemoRider rider,
+        DemoSimulationSettings settings,
+        DemoScenario scenario,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken)
+    {
+        if (!DemoSimulationSettings.IsTemperatureScenario(scenario) || order.InTransitAt is null)
+        {
+            return;
+        }
+
+        var elapsed = (utcNow - order.InTransitAt.Value).TotalSeconds;
+        var reportCount = Math.Min(3, (int)(elapsed / settings.TemperatureReportIntervalSeconds));
+        for (var readingNumber = 1; readingNumber <= reportCount; readingNumber++)
+        {
+            await ReportTemperatureAsync(
+                rider.Id,
+                order.Id,
+                GetDemoTemperature(order.Id, scenario, readingNumber),
+                $"demo-{order.Id:N}-{readingNumber}",
+                cancellationToken);
+        }
     }
 
     private async Task UpdateLocationAsync(Guid riderId, double latitude, double longitude, CancellationToken cancellationToken)
@@ -310,9 +365,42 @@ public sealed class DemoRiderSimulationWorker(
             cancellationToken);
     }
 
-    private static decimal GetDemoTemperature(Guid orderId)
+    private static decimal GetDemoTemperature(Guid orderId, DemoScenario scenario, int readingNumber)
     {
-        return orderId.ToString("N")[0] % 5 == 0 ? 9.4m : 4.5m;
+        if (scenario == DemoScenario.Normal || !DemoSimulationSettings.IsTemperatureScenario(scenario))
+        {
+            return 4.5m;
+        }
+
+        if (scenario == DemoScenario.LowTemperature)
+        {
+            return readingNumber switch
+            {
+                0 => 3.2m,
+                1 => 2.4m,
+                2 => 1.6m,
+                _ => 1.2m
+            };
+        }
+
+        if (scenario == DemoScenario.HighTemperature)
+        {
+            return readingNumber switch
+            {
+                0 => 7.2m,
+                1 => 8.4m,
+                2 => 9.1m,
+                _ => 9.6m
+            };
+        }
+
+        return readingNumber switch
+        {
+            0 => 3.2m,
+            1 => 2.3m,
+            2 => 1.5m,
+            _ => 1.1m
+        };
     }
 
     private async Task UpdateStatusAsync(Guid riderId, Guid orderId, OrderStatus status, CancellationToken cancellationToken)
