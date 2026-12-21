@@ -90,12 +90,11 @@ export function SigninPage() {
   return (
     <main className="auth-shell">
       <section className="auth-brand">
-        <Link to="/" className="inline-flex items-center gap-3" aria-label="Pulse home">
-          <svg className="size-10" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-            <rect width="40" height="40" rx="12" fill="#fffcf7" />
-            <path d="M6 22h6l3.5-9 5 17 4.5-12 3 4H34" stroke="#e4572e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <Link to="/" className="inline-flex items-center gap-2 text-paper/80 transition-colors hover:text-paper" aria-label="Back to homepage">
+          <svg className="size-4 shrink-0" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="m12 4-6 6 6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span className="font-display text-2xl font-semibold text-paper">Pulse</span>
+          <span className="text-sm font-semibold">Back to homepage</span>
         </Link>
 
         <div className="relative mt-16">
