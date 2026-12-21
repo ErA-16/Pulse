@@ -125,6 +125,13 @@ export function SignupPage() {
 
       <section className="auth-form">
         <div className="w-full max-w-md">
+          <Link to="/" className="auth-mobile-brand" aria-label="Pulse home">
+            <svg className="size-10 shrink-0" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+              <rect width="40" height="40" rx="12" fill="#17150f" />
+              <path d="M6 22h6l3.5-9 5 17 4.5-12 3 4H34" stroke="#e4572e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="font-display text-2xl font-semibold text-ink">Pulse</span>
+          </Link>
           <div className="surface p-6 sm:p-8">
             <div className="flex items-center justify-between gap-4">
               <p className="eyebrow">Create your account</p>

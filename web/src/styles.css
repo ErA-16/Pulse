@@ -170,6 +170,10 @@
     @apply flex min-h-screen items-center justify-center px-4 py-12 sm:px-6 lg:px-10;
   }
 
+  .auth-mobile-brand {
+    @apply mb-6 inline-flex items-center gap-3 lg:hidden;
+  }
+
   .route-dash {
     stroke-dasharray: 7 11;
     stroke-linecap: round;
