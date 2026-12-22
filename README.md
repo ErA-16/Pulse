@@ -71,6 +71,16 @@ That is the journey this project records. Not a pitch deck. A series of decision
 | Testing | ✅ Unit tests, build, lint, and typecheck pass; integration and E2E still need a post-auth run |
 | Production deployment | ✅ Live at https://pulse-web-eza.pages.dev/ with API at https://pulse-api-pmwe.onrender.com |
 
+## ✅ Verification
+
+| Check | How to run | What it covers |
+| --- | --- | --- |
+| Backend tests | `dotnet test Pulse.Tests/Pulse.Tests.csproj` | 300+ xUnit tests: 216 integration tests plus unit tests. Integration suites cover auth sessions and CSRF, the authorization matrix, idempotent orders, single-winner dispatch, notifications, admin audit and startup safety |
+| Web checks | `npm --prefix web run typecheck`, `npm --prefix web run lint`, `npm --prefix web run build` | TypeScript typecheck, lint and production build |
+| Browser flows | `npx playwright test` in `web/` | Specs in [`web/e2e`](web/e2e) for hospital, rider, dispatch, notification and admin journeys |
+
+Integration tests run against a real PostgreSQL database ([`DatabaseFixture.cs`](Pulse.Tests/Support/DatabaseFixture.cs)) with fake Auth0 and Resend handlers. Unit tests, build, lint and typecheck pass; the integration and E2E suites still need a post-auth run (see the status table above).
+
 ## 🗺️ Under the hood
 
 ```mermaid
