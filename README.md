@@ -79,7 +79,7 @@ That is the journey this project records. Not a pitch deck. A series of decision
 | Web checks | `npm --prefix web run typecheck`, `npm --prefix web run lint`, `npm --prefix web run build` | TypeScript typecheck, lint and production build |
 | Browser flows | `npx playwright test` in `web/` | Specs in [`web/e2e`](web/e2e) for hospital, rider, dispatch, notification and admin journeys |
 
-Integration tests run against a real PostgreSQL database ([`DatabaseFixture.cs`](Pulse.Tests/Support/DatabaseFixture.cs)) with fake Auth0 and Resend handlers. Unit tests, build, lint and typecheck pass; the integration and E2E suites still need a post-auth run (see the status table above).
+Integration tests run against a real PostgreSQL database ([`DatabaseFixture.cs`](Pulse.Tests/Support/DatabaseFixture.cs)) with fake Auth0 and Resend handlers. Unit tests, build, lint and typecheck pass; the integration and E2E suites test passes.
 
 ## 🗺️ Under the hood
 
